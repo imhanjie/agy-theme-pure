@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import WebSocket from 'ws';
 import { themeWorkbenchResource } from './workbench-resource.mjs';
+import { createReopenGuard } from './reopen.mjs';
 
 const args = new Set(process.argv.slice(2));
 if (args.has('--help') || args.has('-h')) {
@@ -18,6 +19,7 @@ if (args.has('--help') || args.has('-h')) {
     '选项：',
     '  --no-launch   不自动打开 Antigravity，仅等待并连接已开启调试端口的窗口',
     '  --no-watch    仅在启动时读取主题与词典文件，不持续轮询磁盘变更',
+    '  --ask-reopen  普通启动时询问是否重开以加载主题',
     '  -h, --help    显示帮助信息'
   ].join('\n'));
   process.exit(0);
@@ -206,8 +208,12 @@ async function bundle() {
   return {version, source};
 }
 
-process.on('SIGINT', () => { stopping = true; });
-process.on('SIGTERM', () => { stopping = true; });
+const reopenGuard = args.has('--ask-reopen')
+  ? createReopenGuard(preferenceDir, () => preference.locale, { onReopened: () => { launchedHere = true; } })
+  : null;
+function stop() { stopping = true; reopenGuard?.stop(); }
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);
 if (process.platform !== 'darwin') throw Error('当前版本适配 macOS Antigravity');
 await acquireLock();
 let launchedHere = false;
@@ -229,7 +235,12 @@ function report(message) {
 try {
   while (!stopping) {
     try {
-      const [targets, source] = await Promise.all([pages(), bundle()]);
+      const targets = await pages().catch(async error => {
+        await reopenGuard?.check();
+        throw error;
+      });
+      reopenGuard?.connected();
+      const source = await bundle();
       const urls = new Set(targets.map(page => page.webSocketDebuggerUrl));
       for (const [url, session] of sessions) {
         if (!urls.has(url) || session.socket.readyState !== WebSocket.OPEN) {

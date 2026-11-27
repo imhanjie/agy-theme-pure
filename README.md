@@ -51,13 +51,13 @@ npm ci
 
 #### 方式 A：安装后台监听服务（推荐日常使用）
 
-安装 macOS 用户级 `LaunchAgent` 后台静默待命（不强行弹窗，不持续轮询磁盘），随后通过 `launch` 命令启动带调试端口的 Antigravity，终端可直接关闭：
+安装 macOS 用户级 `LaunchAgent` 并首次启动带主题的 Antigravity，随后即可关闭终端：
 
 ```sh
 node install.mjs install --launch
 ```
 
-之后日常打开带主题的 Antigravity 只需运行：
+之后可直接从 Dock 或 Finder 打开 Antigravity。普通启动缺少调试参数时，后台服务会询问一次。选择「重新打开」会请求应用正常退出，等它退出后重新打开并加载主题；选择「稍后」会继续使用当前窗口。若要直接启动带主题的应用，也可以在应用完全退出后运行：
 
 ```sh
 node install.mjs launch
@@ -128,6 +128,10 @@ git pull --ff-only origin main && npm ci
 ```
 
 ## 常见问题（FAQ）
+
+**后台服务显示「运行中」，为什么退出应用后再点 Dock 图标，主题就消失了？**
+
+从 v0.1.0 更新后，在仓库目录运行一次 `node install.mjs install`，让后台服务使用新版启动参数。此后普通启动会显示重开提示。若选了「稍后」，同一次启动不会再提示；需要主题时，可保存工作、完全退出并运行 `npm run launch`。使用 `npm run status` 可核对服务和端口状态。
 
 **1. 连接到已经运行的 Antigravity 后，为什么默认深色背景或右键菜单翻译没有立刻生效？**
 `/main.js` 的默认深色预设与原生菜单翻译钩子通过 CDP `Fetch` 在页面加载阶段生效。如果应用在加载器连接之前就已经打开，刷新一次该窗口即可生效。

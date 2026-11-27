@@ -46,7 +46,7 @@ export function renderLaunchAgentPlist({
   workingDirectory = projectDir,
   logPath = logFile
 } = {}) {
-  const args = [nodePath, scriptPath, '--no-launch', '--no-watch']
+  const args = [nodePath, scriptPath, '--no-launch', '--no-watch', '--ask-reopen']
     .map(item => `    <string>${escapeXml(item)}</string>`)
     .join('\n');
   return [
@@ -214,7 +214,7 @@ async function cmdInstall(flags) {
     console.log('已通过调试模式启动 Antigravity。');
   } else {
     console.log('');
-    console.log('下一步：运行以下命令以调试模式打开 Antigravity（之后可关闭终端）：');
+    console.log('下次可直接从 Dock 打开 Antigravity，按提示选择是否重新打开并加载主题。也可以直接运行：');
     console.log('  node install.mjs launch');
     console.log('或：');
     console.log('  npm run launch');
@@ -305,7 +305,7 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['theme.mjs', 'workbench-resource.mjs', 'sidebar.css', 'sidebar.js', 'language.js', 'zh-CN.json'];
+  const requiredFiles = ['theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'sidebar.js', 'language.js', 'zh-CN.json'];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {
