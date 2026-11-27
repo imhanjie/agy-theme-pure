@@ -1,0 +1,34 @@
+{
+  "name": "agy-theme-pure",
+  "version": "0.1.0",
+  "description": "macOS Antigravity 桌面工作台明暗主题（Codex 风格）与简体中文界面本地化加载器",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/imhanjie/agy-theme-pure.git"
+  },
+  "homepage": "https://github.com/imhanjie/agy-theme-pure#readme",
+  "bugs": {
+    "url": "https://github.com/imhanjie/agy-theme-pure/issues"
+  },
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "start": "node theme.mjs",
+    "install:agent": "node install.mjs install",
+    "uninstall:agent": "node install.mjs uninstall",
+    "launch": "node install.mjs launch",
+    "status": "node install.mjs status",
+    "doctor": "node install.mjs doctor",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "8.21.3"
+  }
+}

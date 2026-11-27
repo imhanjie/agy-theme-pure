@@ -1,0 +1,280 @@
+#!/usr/bin/env node
+// Load the workbench theme and its local display-language preference.
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import WebSocket from 'ws';
+import { themeWorkbenchResource } from './workbench-resource.mjs';
+
+const args = new Set(process.argv.slice(2));
+if (args.has('--help') || args.has('-h')) {
+  console.log([
+    '用法：node theme.mjs [选项]',
+    '',
+    '选项：',
+    '  --no-launch   不自动打开 Antigravity，仅等待并连接已开启调试端口的窗口',
+    '  --no-watch    仅在启动时读取主题与词典文件，不持续轮询磁盘变更',
+    '  -h, --help    显示帮助信息'
+  ].join('\n'));
+  process.exit(0);
+}
+const autoLaunch = !args.has('--no-launch');
+const watchFiles = !args.has('--no-watch');
+
+const profile = join(homedir(), 'Library', 'Application Support', 'Antigravity');
+const portFile = join(profile, 'DevToolsActivePort');
+const sessions = new Map();
+let stopping = false;
+
+async function pages() {
+  const port = Number((await readFile(portFile, 'utf8')).split(/\r?\n/)[0]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('调试端口无效');
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+    signal: AbortSignal.timeout(1800), redirect: 'error'
+  });
+  if (!response.ok) throw Error('调试端口尚未就绪');
+  return (await response.json()).filter(page => {
+    if (page.type !== 'page' || !page.webSocketDebuggerUrl) return false;
+    const origin = new URL(page.url);
+    const ws = new URL(page.webSocketDebuggerUrl);
+    return origin.protocol === 'https:' && origin.hostname === '127.0.0.1' &&
+      ws.protocol === 'ws:' && ['localhost', '127.0.0.1'].includes(ws.hostname) && +ws.port === port;
+  });
+}
+
+async function renderer(page) {
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  const pending = new Map();
+  const workbenchResource = new URL('/main.js', page.url).href;
+  let workbenchResourceSeen = false;
+  let next = 0;
+  let mainContext;
+  let frameId;
+  function close() { socket.close(); }
+  socket.addEventListener('close', () => {
+    for (const reject of pending.values()) reject(Error('窗口已关闭'));
+    pending.clear();
+  });
+  socket.addEventListener('message', ({ data }) => {
+    const msg = JSON.parse(data);
+    const event = msg.params;
+    if (msg.method === 'Fetch.requestPaused') {
+      workbenchResourceSeen = true;
+      themeWorkbenchResource(command, event, workbenchResource, warning => console.warn(warning))
+        .catch(error => report('工作台默认配色和菜单翻译加载失败：' + error.message));
+    }
+    if (msg.method === 'Runtime.executionContextCreated' && event.context.auxData?.isDefault &&
+        event.context.auxData.frameId === frameId && event.context.origin === new URL(page.url).origin)
+      mainContext = event.context.id;
+    if (msg.method === 'Runtime.executionContextsCleared' ||
+        (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext))
+      mainContext = undefined;
+    if (msg.method === 'Runtime.bindingCalled' && event.executionContextId === mainContext &&
+        event.name === '__agyPureSaveLanguage' && event.payload.length < 100) {
+      try {
+        remember(JSON.parse(event.payload)).catch(error => report('语言偏好暂未写入：' + error.message));
+      } catch { /* ignore non-preference payloads */ }
+    }
+    pending.get(msg.id)?.(msg.error ? Error(msg.error.message) : null, msg.result);
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { reject(Error('连接超时')); close(); }, 3000);
+    socket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+    socket.addEventListener('error', () => { clearTimeout(timer); reject(Error('连接失败')); }, { once: true });
+  });
+  function command(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = ++next;
+      const timer = setTimeout(() => done(Error(method + ' 响应超时')), method.startsWith('Fetch.') ? 15000 : 4000);
+      function done(error, value) {
+        clearTimeout(timer);
+        pending.delete(id);
+        if (error) reject(error); else resolve(value);
+      }
+      pending.set(id, done);
+      try { socket.send(JSON.stringify({ id, method, params })); } catch (error) { done(error); }
+    });
+  }
+  async function evaluate(expression) {
+    const reply = await command('Runtime.evaluate', { expression, returnByValue: true });
+    if (reply.exceptionDetails) throw Error(reply.exceptionDetails.text);
+    return reply.result.value;
+  }
+  try {
+    await command('Fetch.enable', {patterns:[{urlPattern:workbenchResource, resourceType:'Script', requestStage:'Response'}]});
+    frameId = (await command('Page.getFrameTree', {})).frameTree.frame.id;
+    await command('Runtime.enable', {});
+    await command('Runtime.addBinding', {name: '__agyPureSaveLanguage'});
+  } catch (error) {
+    close();
+    throw error;
+  }
+  return { socket, close, evaluate,
+    async reloadNewWindow() {
+      if (!workbenchResourceSeen) await command('Page.reload', {ignoreCache:true});
+    }
+  };
+}
+
+const preferenceDir = join(homedir(), 'Library', 'Application Support', 'agy-theme-pure');
+const preferenceFile = join(preferenceDir, 'language.json');
+const pidFile = join(preferenceDir, 'runner.pid');
+const validPreference = value => value && ['zh-CN', 'en'].includes(value.locale) &&
+  Number.isSafeInteger(value.time) && value.time >= 0;
+let preference = {locale: 'zh-CN', time: 0};
+try {
+  const saved = JSON.parse(await readFile(preferenceFile, 'utf8'));
+  if (validPreference(saved)) preference = saved;
+} catch (error) {
+  if (error.code !== 'ENOENT') console.warn('语言偏好读取失败，暂用简体中文。');
+}
+
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+async function acquireLock() {
+  await mkdir(preferenceDir, {recursive: true});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await writeFile(pidFile, String(process.pid), {flag: 'wx', mode: 0o600});
+      return true;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const existing = Number((await readFile(pidFile, 'utf8').catch(() => '')).trim());
+      if (existing && existing !== process.pid && isProcessAlive(existing)) {
+        throw Error(`已有另一个 agy-theme-pure 实例正在运行（PID ${existing}）。如已安装后台服务，请先运行 node install.mjs uninstall，或直接运行 node install.mjs launch 打开 Antigravity。`);
+      }
+      await unlink(pidFile).catch(() => {});
+    }
+  }
+  throw Error('无法获取运行锁，请稍后重试。');
+}
+
+async function releaseLock() {
+  try {
+    const current = Number((await readFile(pidFile, 'utf8')).trim());
+    if (current === process.pid) await unlink(pidFile);
+  } catch { /* ignore */ }
+}
+
+// Serialize simultaneous selections and keep the last completed preference across launches.
+let saving = Promise.resolve();
+function remember(value) {
+  if (!validPreference(value) || value.time <= preference.time) return saving;
+  const saved = {locale: value.locale, time: value.time};
+  const write = saving.then(async () => {
+    if (saved.time <= preference.time) return;
+    await mkdir(preferenceDir, {recursive: true});
+    const temp = preferenceFile + '.' + process.pid + '.tmp';
+    await writeFile(temp, JSON.stringify(saved), {mode: 0o600});
+    await rename(temp, preferenceFile);
+    preference = saved;
+  });
+  saving = write.catch(() => {});
+  return write;
+}
+
+let cachedAssets;
+async function readAssets() {
+  if (!watchFiles && cachedAssets) return cachedAssets;
+  const [css, sidebar, language, catalog] = await Promise.all(
+    ['sidebar.css', 'sidebar.js', 'language.js', 'zh-CN.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const version = createHash('sha256').update(css).update(sidebar).update(language).update(catalog).digest('hex');
+  const assets = { css, sidebar, language, catalog: JSON.parse(catalog), version };
+  if (!watchFiles) cachedAssets = assets;
+  return assets;
+}
+
+async function bundle() {
+  const { css, sidebar, language, catalog, version } = await readAssets();
+  const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
+    const version = ${JSON.stringify(version)};
+    (${sidebar})(${JSON.stringify(css)}, version);
+    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version);
+    return version;})()`;
+  return {version, source};
+}
+
+process.on('SIGINT', () => { stopping = true; });
+process.on('SIGTERM', () => { stopping = true; });
+if (process.platform !== 'darwin') throw Error('当前版本适配 macOS Antigravity');
+await acquireLock();
+let launchedHere = false;
+if (autoLaunch) {
+  try { await pages(); } catch {
+    const open = spawnSync('/usr/bin/open', ['-a', 'Antigravity', '--args', '--remote-debugging-port=0']);
+    if (open.status !== 0) {
+      await releaseLock();
+      throw Error('无法打开 Antigravity');
+    }
+    launchedHere = true;
+  }
+}
+let status = '';
+function report(message) {
+  if (message !== status) console.log(message);
+  status = message;
+}
+try {
+  while (!stopping) {
+    try {
+      const [targets, source] = await Promise.all([pages(), bundle()]);
+      const urls = new Set(targets.map(page => page.webSocketDebuggerUrl));
+      for (const [url, session] of sessions) {
+        if (!urls.has(url) || session.socket.readyState !== WebSocket.OPEN) {
+          session.close();
+          sessions.delete(url);
+        }
+      }
+      let count = 0;
+      for (const page of targets) {
+        const url = page.webSocketDebuggerUrl;
+        if (!sessions.has(url)) {
+          const session = await renderer(page);
+          sessions.set(url, session);
+          if (launchedHere) {
+            launchedHere = false;
+            await session.reloadNewWindow();
+          }
+        }
+        const session = sessions.get(url);
+        const state = await session.evaluate(`(()=>{
+          const lang = globalThis.__agyPureLanguage, theme = globalThis.__agyPureSidebar;
+          return {version: lang?.version, preference: lang?.preference,
+            sidebarReady: theme?.nav.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
+        })()`);
+        await remember(state.preference);
+        if (state.version !== source.version || !state.sidebarReady) {
+          if (!await session.evaluate(source.source)) continue;
+        } else if (state.preference?.time < preference.time) {
+          await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
+        }
+        count++;
+      }
+      report(count
+        ? `已加载工作台主题和语言设置（${count} 个窗口）${watchFiles ? '，正在监听文件变化。' : '。'}`
+        : '等待 Antigravity 工作台打开…');
+    } catch (error) {
+      report(`等待 Antigravity 的本机调试连接（${error.code ?? error.message}）。`);
+    }
+    if (!stopping) await delay(1000);
+  }
+} finally {
+  await Promise.allSettled([...sessions.values()].map(async session => {
+    try { await session.evaluate('globalThis.__agyPureLanguage?.remove(); globalThis.__agyPureSidebar?.remove()'); }
+    finally { session.close(); }
+  }));
+  await saving;
+  await releaseLock();
+}
