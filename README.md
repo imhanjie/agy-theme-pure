@@ -1,6 +1,6 @@
 # agy-theme-pure
 
-macOS Antigravity 桌面端无侵入式 **明暗主题（Codex 风格）** 与 **简体中文界面本地化**，已适配 **2.35.2 – 2.36.0**。
+macOS Antigravity 桌面端无侵入式 **明暗主题（Codex 风格）** 与 **简体中文界面本地化**，当前仅适配 **Antigravity 2.36.0**。
 
 ![深色主题预览](docs/preview-dark.png)
 
