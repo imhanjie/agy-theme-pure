@@ -1,4 +1,4 @@
-// Antigravity 2.35.2 serializes its own labels before showing a native menu.
+// Antigravity 2.35.2–2.36.0 serializes its own labels before showing a native menu.
 // Match the complete serializer prefix, leaving action IDs and dispatch intact.
 const serializer = 'function ogb(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,';
 const localized = serializer.replace('label:d.label,', 'label:globalThis.__agyPureLanguage?.menuLabel(d.id,d.label)??d.label,');
@@ -45,7 +45,7 @@ export async function themeWorkbenchResource(command, event, url, onWarning) {
     const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script);
     if (!darkPresetPatched || !menuPatched) {
       const skipped = [!darkPresetPatched && '默认深色预设', !menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
-      onWarning?.(`当前 Antigravity 版本与 2.35.2 的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
+      onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2–2.36.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
     }
     if (body === script) return;
     const responseHeaders = event.responseHeaders.filter(({name}) => !/^(content-length|content-encoding|transfer-encoding|etag|content-md5|digest|cache-control)$/i.test(name));

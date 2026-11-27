@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export const VERIFIED_APP_VERSION = '2.35.2';
+export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0'];
+export const VERIFIED_APP_VERSION = VERIFIED_APP_VERSIONS.at(-1);
 export const SERVICE_LABEL = 'com.agy-theme-pure.agent';
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
@@ -329,10 +330,10 @@ async function cmdDoctor() {
   const app = detectAntigravityApp();
   if (!app) {
     warn('未在 /Applications 或 ~/Applications 检测到 Antigravity.app');
-  } else if (app.version === VERIFIED_APP_VERSION) {
+  } else if (VERIFIED_APP_VERSIONS.includes(app.version)) {
     ok(`Antigravity：v${app.version}（已验证版本，${app.appPath}）`);
   } else if (app.version) {
-    warn(`Antigravity：v${app.version}（已验证版本为 ${VERIFIED_APP_VERSION}，如遇样式或补丁异常欢迎提 Issue）`);
+    warn(`Antigravity：v${app.version}（已验证版本为 ${VERIFIED_APP_VERSIONS.join(' / ')}，如遇样式或补丁异常欢迎提 Issue）`);
   } else {
     ok(`Antigravity：已安装于 ${app.appPath}`);
   }

@@ -1,6 +1,6 @@
 {
   "name": "agy-theme-pure",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "macOS Antigravity 桌面工作台明暗主题（Codex 风格）与简体中文界面本地化加载器",
   "private": true,
   "type": "module",
