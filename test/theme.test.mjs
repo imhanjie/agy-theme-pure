@@ -81,3 +81,41 @@ test('renderLaunchAgentPlist escapes XML characters safely', () => {
   assert.match(plist, /<string>--no-watch<\/string>/);
   assert.match(plist, /<string>\/tmp\/log&lt;1&gt;\.txt<\/string>/);
 });
+
+test('2.36.0 keeps the dark picker and applied background in sync', () => {
+  const seed = 'Czc={background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"}';
+  const apply = 'p=E0[l].includes(G0[l]??"")?iAc(b,l):b??{};zAc(h,k,r,p);';
+  const bundle = `const ${seed}; let p; ${apply} return Czc.background;`;
+  const patched = patchWorkbenchScript(bundle);
+  assert.equal(patched.darkPresetPatched, true);
+  const render = new Function('E0', 'G0', 'l', 'b', 'iAc', 'zAc', 'h', 'k', 'r', patched.body);
+  for (const [mode, selected, custom, expected] of [
+    ['dark', 'default', {}, '#181818'],
+    ['dark', 'default', { background: '#456789' }, '#456789'],
+    ['light', 'default', {}, undefined],
+    ['dark', 'custom', {}, undefined]
+  ]) {
+    let applied;
+    const picker = render({ [mode]: ['default'] }, { [mode]: selected }, mode, custom,
+      value => value, (_host, _key, _variant, values) => { applied = values; });
+    assert.equal(picker, '#181818');
+    assert.equal(applied.background, expected);
+  }
+  for (const ambiguous of [bundle + apply, bundle + seed, seed, apply]) {
+    assert.equal(patchWorkbenchScript(ambiguous).body, ambiguous);
+  }
+});
+
+test('2.36.0 native menu keeps action IDs and falls back to the original label', () => {
+  const src = 'function Yjb(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,type:d.type};return g})}';
+  const patched = patchWorkbenchScript(src);
+  assert.equal(patched.menuPatched, true);
+  const makeMenu = new Function('globalThis', patched.body + ';return Yjb;');
+  const item = {label:'Copy Project Name', onClick() {}};
+  for (const [runtime, label] of [[{}, item.label], [{__agyPureLanguage:{menuLabel:()=>'复制项目名称'}}, '复制项目名称']]) {
+    const handlers = new Map();
+    const [entry] = makeMenu(runtime)([item], handlers);
+    assert.equal(entry.label, label);
+    assert.equal(handlers.get(entry.id), item.onClick);
+  }
+});

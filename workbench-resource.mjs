@@ -1,33 +1,32 @@
-// Antigravity 2.35.2–2.36.0 serializes its own labels before showing a native menu.
-// Match the complete serializer prefix, leaving action IDs and dispatch intact.
-const serializer = 'function ogb(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,';
+// Keep the menu's action map and recursive serializer intact. Its minified
+// function name changes between builds, but the label handoff is the same.
+const serializer = '(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,';
 const localized = serializer.replace('label:d.label,', 'label:globalThis.__agyPureLanguage?.menuLabel(d.id,d.label)??d.label,');
 
-// The picker reads a preset seed. The renderer normally drops that seed and
-// paints the default from a separate fixed palette. Feed both the same seed.
-const darkPreset = 'dlc={background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"}';
-const applyPreset = 'n=elc[k].includes(j0[k]??"")?Ilc(b,k):b??{};$lc(h,a,p,n);';
-const applyDarkSeed = applyPreset.replace('$lc(h,a,p,n);',
-  'if(k==="dark"&&elc[k].includes(j0[k]??"")&&!n.background)n={...n,background:dlc.background};$lc(h,a,p,n);');
+// The picker reads the seed. The renderer filters out default-valued overrides
+// before applying the palette, so both sites must match the same build.
+const darkSeed = /(?<![\w$])(?<seed>[\w$]+)=\{background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"\}/g;
+const palette = /(?<![\w$])(?<values>[\w$]+)=(?<isDefault>[\w$]+\[(?<mode>[\w$]+)\]\.includes\([\w$]+\[\k<mode>\]\?\?""\))\?[\w$]+\((?<custom>[\w$]+),\k<mode>\):\k<custom>\?\?\{\};(?<apply>[\w$]+\((?:[\w$]+,){3}\k<values>\);)/g;
 
-function occursOnce(source, fragment) {
-  const index = source.indexOf(fragment);
-  return index !== -1 && source.indexOf(fragment, index + fragment.length) === -1;
+function uniqueMatch(source, pattern) {
+  const matches = source.matchAll(pattern);
+  const first = matches.next().value;
+  return first && matches.next().done ? first : undefined;
 }
 
 export function patchWorkbenchScript(source) {
+  const seed = uniqueMatch(source, darkSeed);
+  const renderer = uniqueMatch(source, palette);
+  const darkPresetPatched = Boolean(seed && renderer);
+  const menuPatched = source.includes(serializer) && source.indexOf(serializer) === source.lastIndexOf(serializer);
   let body = source;
-  let darkPresetPatched = false;
-  let menuPatched = false;
-  if (occursOnce(body, darkPreset) && occursOnce(body, applyPreset)) {
-    body = body.replace(darkPreset, darkPreset.replace('#070708', '#181818'))
-      .replace(applyPreset, () => applyDarkSeed);
-    darkPresetPatched = true;
+  if (darkPresetPatched) {
+    const {mode, isDefault, values, apply} = renderer.groups;
+    const useSeed = `if(${mode}==="dark"&&${isDefault}&&!${values}.background)${values}={...${values},background:${seed.groups.seed}.background};`;
+    body = body.replace(seed[0], () => seed[0].replace('#070708', '#181818'))
+      .replace(renderer[0], () => renderer[0].slice(0, -apply.length) + useSeed + apply);
   }
-  if (occursOnce(body, serializer)) {
-    body = body.replace(serializer, () => localized);
-    menuPatched = true;
-  }
+  if (menuPatched) body = body.replace(serializer, () => localized);
   return { body, darkPresetPatched, menuPatched };
 }
 
