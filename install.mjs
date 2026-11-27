@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export const VERIFIED_APP_VERSION = '2.35.2';
 export const SERVICE_LABEL = 'com.agy-theme-pure.agent';
@@ -199,8 +200,14 @@ async function cmdInstall(flags) {
   await mkdir(dirname(logFile), { recursive: true });
   await writeFile(plistPath, renderLaunchAgentPlist(), { mode: 0o644 });
 
-  spawnSync('/bin/launchctl', ['bootout', `${domain}/${SERVICE_LABEL}`], { stdio: 'ignore' });
-  const bootstrap = spawnSync('/bin/launchctl', ['bootstrap', domain, plistPath], { encoding: 'utf8' });
+  const unloaded = spawnSync('/bin/launchctl', ['bootout', `${domain}/${SERVICE_LABEL}`], { stdio: 'ignore' });
+  // bootout may return before launchd has released the previous service.
+  let bootstrap;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    bootstrap = spawnSync('/bin/launchctl', ['bootstrap', domain, plistPath], { encoding: 'utf8' });
+    if (bootstrap.status !== 5 || unloaded.status !== 0) break;
+    await delay(250);
+  }
   if (bootstrap.status !== 0) {
     throw Error(`LaunchAgent 加载失败：${(bootstrap.stderr || bootstrap.stdout || '').trim() || '未知错误'}`);
   }
