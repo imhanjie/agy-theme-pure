@@ -86,6 +86,21 @@ node install.mjs start
 | `node install.mjs doctor` | 一键诊断 Node、依赖、Antigravity 版本、服务与调试端口 |
 | `node install.mjs uninstall [--purge]` | 停止并移除后台服务；加 `--purge` 一并删除语言偏好与日志 |
 
+## 更新已安装的主题
+
+如果是按上面的步骤克隆安装的，请在原来的 `agy-theme-pure` 目录打开终端。前台运行的用户先按 `Ctrl+C` 停止加载器。然后拉取 `main` 的最新提交并安装对应依赖：
+
+```sh
+git pull --ff-only origin main && npm ci
+```
+
+更新成功后，按原来的运行方式重新加载：
+
+- **后台服务**：运行 `node install.mjs install`，它会重新加载 LaunchAgent，保留语言偏好。如果 Antigravity 已经以调试模式打开，可以继续使用当前窗口。
+- **前台运行**：重新运行 `npm start`。
+
+如果这次更新涉及默认深色配色或原生右键菜单翻译，等加载器连接后，刷新一次已打开的工作台窗口。运行 `npm pkg get version` 可查看本地主题版本，`git rev-parse --short HEAD` 可查看具体提交。
+
 ## 工作原理与安全边界
 
 - **不修改应用安装包**：全程不改写 `/Applications/Antigravity.app` 内的任何二进制、资源或签名文件。
