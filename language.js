@@ -1,5 +1,5 @@
 // Runs in the workbench renderer. Only owned UI strings are eligible for translation.
-function mountLanguage(dictionary, preference, version, normalizePreference, createSettings, pluginVersion, palettes) {
+function mountLanguage(dictionary, preference, version, normalizePreference, createSettings, pluginVersion, palettes, localize) {
   const previous = window.__agyPureLanguage;
   if (previous?.version === version) {
     previous.sync(preference);
@@ -10,7 +10,12 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
   const originalLang = document.documentElement.getAttribute('lang');
   const attributes = ['aria-label', 'title', 'placeholder', 'aria-description', 'data-tooltip-content', 'data-tooltip', 'data-placeholder', 'data-slot-out'];
   const normalize = text => text.trim().toLowerCase().replace(/…/g, '...').replace(/’/g, "'").replace(/\s+/g, ' ');
-  const lookup = entries => new Map(Object.entries(entries).map(([from, to]) => [normalize(from), to]));
+  // Translate owned UI fragments before inserting project names, paths or other user data.
+  const t = text => localize(current, text);
+  const lookup = entries => {
+    const words = new Map(Object.entries(entries).map(([from, to]) => [normalize(from), to]));
+    return {has: key => words.has(key), get: key => t(words.get(key))};
+  };
   const common = lookup(dictionary.ui);
   const pickerDescription = '[data-mention-menu] [data-testid=menu-option-description]';
   const queuedMessages = lookup(dictionary.queuedMessages);
@@ -75,7 +80,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
   const timedSummary = '[data-testid=worked-for-collapsible],[data-testid=progress-updates-collapsible],[data-testid=subagent-group-collapsible]';
   const liveStatus = '[data-testid=agent-loading],[data-testid=ephemeral-tool-status],[data-testid=idle-status-text],[data-testid=live-status-row],[data-testid=tool-group-collapsible] .shimmer-text-content';
   const thinkingStatus = '[data-testid=thinking-collapsible-trigger],.tabular-nums .shimmer-text-content';
-  const durationText = duration => duration.replace(/(\d+)h/g,'$1 小时').replace(/(\d+)m/g,'$1 分').replace(/(\d+)s/g,'$1 秒');
+  const durationText = duration => duration.replace(/(\d+)h/g,t('$1 小时')).replace(/(\d+)m/g,'$1 分').replace(/(\d+)s/g,'$1 秒');
   const toolSummary = '[data-testid=tool-group-collapsible],[data-testid=ephemeral-tool-status],[data-testid=agent-loading]';
   const approvalPanel = '[data-testid=inline-permission-card],.no-focus-agent-input:has([data-testid=permission-title])';
   const rawData = '[data-testid=permission-trigger-command] .font-mono,[data-testid=permission-app-header],[data-testid=permission-download-details] dd,[data-testid=subagent-permission-source] .truncate';
@@ -99,39 +104,39 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     w:'周', week:'周', mo:'个月', month:'个月', y:'年', year:'年'
   };
   function relativeTime(word) {
-    if (word === 'just now') return '刚刚';
+    if (word === 'just now') return t('刚刚');
     const match = /^(\d+)(?:\s+(second|minute|hour|day|week|month|year)s?|(mo|[smhdwy])) ago$/.exec(word);
-    if (match) return match[1] + ' ' + ageUnits[match[2] ?? match[3]] + '前';
+    if (match) return match[1] + ' ' + t(ageUnits[match[2] ?? match[3]]) + t('前');
   }
 
   function quotaLimit(label) {
-    if (label === 'Weekly limit') return '每周额度';
-    if (label === 'Daily limit') return '每日额度';
+    if (label === 'Weekly limit') return t('每周额度');
+    if (label === 'Daily limit') return t('每日额度');
     const window = /^(\d+)([smhd]) limit$/.exec(label);
-    if (window) return window[1] + ' ' + ageUnits[window[2]] + '额度';
+    if (window) return window[1] + ' ' + t(ageUnits[window[2]]) + t('额度');
   }
 
   function quotaText(el, node, source, word) {
     if (word === 'gemini models' || word === 'claude and gpt models') return settings.get(word);
     // React renders the number and "% left" separately and can update just the number.
-    if (/^\d+$/.test(source) && ['% left', '%'].includes(node.nextSibling?.data)) return '剩余 ' + source;
+    if (/^\d+$/.test(source) && ['% left', '%'].includes(node.nextSibling?.data)) return t('剩余 ') + source;
     if (source === '% left') return '%';
     const percent = /^(\d+)% left$/.exec(source);
-    if (percent) return '剩余 ' + percent[1] + '%';
+    if (percent) return t('剩余 ') + percent[1] + '%';
 
     // A single-bucket group can put the limit and countdown on the same line.
     const reset = /^(?:(.+), )?resets in (<1m|\d+[dhm](?: \d+[hm])?)$/i.exec(source);
     if (reset) {
       const prefix = reset[1] ? (quotaLimit(reset[1]) ?? reset[1]) + '，' : '';
-      if (reset[2] === '<1m') return prefix + '将在 1 分钟内重置';
-      const duration = reset[2].replace(/(\d+)([dhm])/g, (_, n, unit) => n + ' ' + ageUnits[unit]);
-      return prefix + duration + '后重置';
+      if (reset[2] === '<1m') return prefix + t('将在 1 分钟内重置');
+      const duration = reset[2].replace(/(\d+)([dhm])/g, (_, n, unit) => n + ' ' + t(ageUnits[unit]));
+      return prefix + duration + t('后重置');
     }
     return quotaLimit(source);
   }
 
   function menuLabel(id, label) {
-    if (current !== 'zh-CN' || typeof label !== 'string') return label;
+    if (current === 'en' || typeof label !== 'string') return label;
     if (id === 'message-timestamp') return relativeTime(normalize(label)) ?? label;
     if (!menuActions.has(id) && !/^(?:copy-[a-z-]+|(?:copy|split|fork)-\d+|open-(?:link-)?in-[a-z-]+|link-context-menu-[a-z-]+)$/.test(id)) return label;
     const key = normalize(label);
@@ -142,8 +147,8 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     const rule = /^Save rule to always allow (.+)\?$/.exec(source);
     const action = rule || /^Allow (.+)\?$/.exec(source);
     if (!action) return;
-    const target = access.get(action[1]) ?? '以下操作：「' + action[1] + '」';
-    return rule ? '保存规则，今后始终允许' + target + '吗？' : '允许' + target + '吗？';
+    const target = t(access.get(action[1])) ?? t('以下操作：「') + action[1] + '」';
+    return rule ? t('保存规则，今后始终允许') + target + t('吗？') : t('允许') + target + t('吗？');
   }
 
   function approvalChoice(node, source) {
@@ -153,21 +158,21 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (target?.nodeName === 'STRONG') {
       const tail = target.nextSibling;
       const suffix = (original.get(tail)?.get('')?.source ?? tail?.textContent ?? '').trim();
-      const scope = suffix.includes('this conversation') ? '当前会话' : '全局';
+      const scope = suffix.includes('this conversation') ? t('当前会话') : t('全局');
       switch (source) {
-        case 'Yes, allow downloads from': return suffix === 'for this run' ? '仅本次允许从' : '在当前会话中允许从';
-        case 'Yes, always allow downloads from': return '全局始终允许下载，来源：';
-        case 'Yes, allow': return '在当前会话中允许在此网址上执行操作：';
-        case 'Yes, always allow': return '全局始终允许在此网址上执行操作：';
-        case "Yes, save rule for '": return '在' + scope + '保存规则：';
-        case "Yes, and always allow '": return '在' + scope + '始终允许：';
+        case 'Yes, allow downloads from': return suffix === 'for this run' ? t('仅本次允许从') : t('在当前会话中允许从');
+        case 'Yes, always allow downloads from': return t('全局始终允许下载，来源：');
+        case 'Yes, allow': return t('在当前会话中允许在此网址上执行操作：');
+        case 'Yes, always allow': return t('全局始终允许在此网址上执行操作：');
+        case "Yes, save rule for '": return t('在') + scope + t('保存规则：');
+        case "Yes, and always allow '": return t('在') + scope + t('始终允许：');
       }
     }
     if (node.previousSibling?.nodeName === 'STRONG') {
       if (/^(?:'?(?: in this conversation| globally)|in this conversation|for this run|')$/.test(source)) {
         const prefix = node.previousSibling.previousSibling;
         const text = original.get(prefix)?.get('')?.source ?? prefix?.textContent ?? '';
-        return text.includes('downloads from') ? '下载文件' : '';
+        return text.includes('downloads from') ? t('下载文件') : '';
       }
     }
     return approvals.get(normalize(source));
@@ -179,7 +184,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (translated.every(Boolean)) return translated.join('，');
     const activity = /^(Running|Editing|Reading|Listing|Searching) (.+)$/s.exec(source);
     if (activity) {
-      const verbs = {Running:'正在运行', Editing:'正在编辑', Reading:'正在读取', Listing:'正在列出', Searching:'正在搜索'};
+      const verbs = {Running:t('正在运行'), Editing:t('正在编辑'), Reading:t('正在读取'), Listing:t('正在列出'), Searching:t('正在搜索')};
       return verbs[activity[1]] + ' ' + activity[2];
     }
   }
@@ -222,25 +227,25 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     const groupPrefix = 'Models within this group: ';
     if (source.startsWith(groupPrefix) && (el.closest(settingPage) ||
         (hint?.matches('.compact-tooltip') && document.querySelector(settingPage + ' span.cursor-pointer[data-tooltip-id]')))) {
-      return '本组模型：' + source.slice(groupPrefix.length);
+      return t('本组模型：') + source.slice(groupPrefix.length);
     }
     if (isHint) {
       if (hint && el.matches('kbd')) return null;
       // The clock and the project name use the same metadata row markup.
       if (!attr && source.startsWith('Updated ') && hint?.hasAttribute('data-hover-card-popup') &&
           el.matches('span.truncate') && el.previousElementSibling?.querySelector('svg path[d^="M618.92-298.92"]')) {
-        return '更新于 ' + source.slice('Updated '.length);
+        return t('更新于 ') + source.slice('Updated '.length);
       }
-      for (const [prefix, cn] of [['Requires manual confirmation: ', '需要你手动确认：'], ['Conflicts with your configured Ask permission: ', '与已配置的「每次询问」规则冲突：']]) {
+      for (const [prefix, cn] of [['Requires manual confirmation: ', t('需要你手动确认：')], ['Conflicts with your configured Ask permission: ', t('与已配置的「每次询问」规则冲突：')]]) {
         if (source.startsWith(prefix)) return cn + source.slice(prefix.length);
       }
       if (el.matches('[data-testid=input-attachment-remove]') && attr === 'aria-label' && source.startsWith('Remove '))
-        return '移除附件：' + source.slice(7);
+        return t('移除附件：') + source.slice(7);
       if (hint || el.matches('button,[role=button],[data-tooltip-id]')) {
         const fixed = hints.get(word) ?? menuWords.get(word);
         if (fixed) return fixed;
         const skip = /^Skip \(([^()]+)\), Skip All \(([^()]+)\)$/.exec(source);
-        if (skip) return '跳过（' + skip[1] + '），全部跳过（' + skip[2] + '）';
+        if (skip) return t('跳过（') + skip[1] + t('），全部跳过（') + skip[2] + '）';
         const shortcut = /^(.+) \(([^()]*[⌘⌥⇧⌃]|(?:Enter|Escape|Esc|Tab|Ctrl|Shift|Alt|Cmd))([^()]*)\)$/.exec(source);
         if (shortcut) {
           const key = normalize(shortcut[1]);
@@ -252,18 +257,18 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (hint || el.closest(toolSummary + ',[role=status]')) {
       const pending = /^Waiting for approval to (run \(unsandboxed\)|grant administrator access for|download from|read|write|run|use|access)(?:: ([\s\S]+))?$/.exec(source);
       if (pending) {
-        const verbs = {read:'读取',write:'写入',run:'运行',use:'使用',access:'访问','run (unsandboxed)':'在沙盒外运行','download from':'从此来源下载','grant administrator access for':'授予管理员权限'};
-        return '等待你批准' + verbs[pending[1]] + (pending[2] ? '：' + pending[2] : '');
+        const verbs = {read:t('读取'),write:t('写入'),run:t('运行'),use:t('使用'),access:t('访问'),'run (unsandboxed)':t('在沙盒外运行'),'download from':t('从此来源下载'),'grant administrator access for':t('授予管理员权限')};
+        return t('等待你批准') + verbs[pending[1]] + (pending[2] ? '：' + pending[2] : '');
       }
       if (word === 'waiting for approval to grant administrator access' || word === 'waiting for your approval') return toolWords.get(word);
     }
     if (el.closest(timedSummary)) {
       const work = /^Worked for ((?:\d+[hms] ?)+)(?: · (\d+) updates?)?$/.exec(source);
-      if (work) return '用时 ' + durationText(work[1]) + (work[2] ? ' · ' + work[2] + ' 条进展' : '');
+      if (work) return t('用时 ') + durationText(work[1]) + (work[2] ? ' · ' + work[2] + t(' 条进展') : '');
       const updates = /^(\d+) updates?$/.exec(source);
-      if (updates) return updates[1] + ' 条进展';
-      if (word === 'worked') return '执行记录';
-      if (word === 'working' || word === 'working...') return '正在处理';
+      if (updates) return updates[1] + t(' 条进展');
+      if (word === 'worked') return t('执行记录');
+      if (word === 'working' || word === 'working...') return t('正在处理');
     }
     if (el.closest(toolSummary)) {
       if (el.closest('[data-testid=tool-group-elapsed]'))
@@ -277,7 +282,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
       if (header || caption || el.matches('[data-testid=browser-subagent-steps-earlier]')) {
         if (header && el.matches('.truncate') && !el.classList.contains('text-secondary-foreground') && el.previousElementSibling) return null;
         const wait = /^Waiting for command completion \(up to (\d+) seconds\)$/.exec(source);
-        if (wait) return '正在等待命令完成，最多等待 ' + wait[1] + ' 秒';
+        if (wait) return t('正在等待命令完成，最多等待 ') + wait[1] + t(' 秒');
         return toolWords.get(word);
       }
     }
@@ -294,14 +299,14 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
       if (el.closest('span.truncate')) return;
       if (!attr && el.closest('button')) {
         const show = /^Show (\d+) breakdowns?$/.exec(source);
-        if (show) return '查看 ' + show[1] + ' 项明细';
-        if (source === 'Hide breakdown') return '收起明细';
+        if (show) return t('查看 ') + show[1] + t(' 项明细');
+        if (source === 'Hide breakdown') return t('收起明细');
         const tools = /^(\d+) tools?$/.exec(source);
-        if (tools) return '查看 ' + tools[1] + ' 个工具';
-        if (source === 'Hide tools') return '收起工具列表';
+        if (tools) return t('查看 ') + tools[1] + t(' 个工具');
+        if (source === 'Hide tools') return t('收起工具列表');
       }
       if (!attr && el.matches('.font-medium.text-secondary-foreground') && word === 'other customizations')
-        return '其他自定义项';
+        return t('其他自定义项');
       if (!attr && el.matches('.tabular-nums')) {
         const units = {'tokens (':'Token（', '%)':'%）', '(':'（', 'tokens)':'Token）'};
         return Object.hasOwn(units, word) ? units[word] : undefined;
@@ -314,31 +319,31 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (!attr && el.matches('.settings-modal-container h2 + .text-muted-foreground')) {
       const caption = /^Manage (project|workspace) (folders|resources)( and settings|, agent settings, and permissions)\.$/.exec(source);
       if (caption) {
-        const scope = caption[1] === 'project' ? '项目' : '工作区';
-        const items = caption[2] === 'folders' ? '文件夹' : '资源';
-        return '管理' + scope + items + (caption[3].startsWith(',') ? '、智能体设置和权限。' : '和设置。');
+        const scope = caption[1] === 'project' ? t('项目') : t('工作区');
+        const items = caption[2] === 'folders' ? t('文件夹') : t('资源');
+        return t('管理') + scope + items + (caption[3].startsWith(',') ? t('、智能体设置和权限。') : t('和设置。'));
       }
     }
     if (!attr && el.closest('[data-mention-menu]')) {
       if (el.matches('[data-testid=menu-section-header]')) {
-        if (word === 'browse') return '浏览';
-        if (word === 'recently opened') return '最近打开';
+        if (word === 'browse') return t('浏览');
+        if (word === 'recently opened') return t('最近打开');
       }
       const field = el.closest('[data-testid=menu-option-label], [data-testid=menu-option-description]');
       if (field?.parentElement?.matches('[data-testid=menu-category-row]')) {
         const option = pickerOption(field);
         if (!option?.isCategoryOption || option.providerId) return;
         const labels = dictionary.mentionCategories[option.trigger];
-        return labels && Object.hasOwn(labels, source) ? labels[source] : undefined;
+        return labels && Object.hasOwn(labels, source) ? t(labels[source]) : undefined;
       }
       if (el.closest('[data-testid=menu-option-description], [data-testid=hover-card-description]')) return;
       // Non-category rows display identifiers (commands, skills, files, etc.).
       // The native picker also splits them into spans to highlight typed matches.
       if (el.closest('[data-testid=menu-option-label], [data-testid=menu-option-trailing-label], [data-testid=hover-card-title], [data-testid=hover-card-subtitle]') &&
           !el.closest('[data-testid=menu-category-row]')) return;
-      if (word === 'no matching results') return '没有匹配的结果';
-      if (el.closest('[data-testid=mention-menu-searching-row]')) return word === 'searching...' ? '正在搜索…' : undefined;
-      if (word === 'to exit' && el.closest('[data-testid=mention-menu-footer]')) return '退出';
+      if (word === 'no matching results') return t('没有匹配的结果');
+      if (el.closest('[data-testid=mention-menu-searching-row]')) return word === 'searching...' ? t('正在搜索…') : undefined;
+      if (word === 'to exit' && el.closest('[data-testid=mention-menu-footer]')) return t('退出');
     }
     if (!attr && el.closest('[role=menu]') &&
         el.closest('.select-none.flex-col:has(> div > [role=status][aria-live=polite])')) {
@@ -355,8 +360,8 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
           const waiting = /^Waiting on (?:(\d+) subagents?(?: and )?)?(?:(\d+) background tasks?)?(?:: (.+))?$/s.exec(source);
           if (waiting && (waiting[1] || waiting[2])) {
             const [, agents, tasks, titles] = waiting;
-            const items = [agents && agents + ' 个子智能体', tasks && tasks + ' 个后台任务'].filter(Boolean);
-            return '等待' + items.join('和') + '完成' + (titles ? '（' + titles + '）' : '');
+            const items = [agents && agents + t(' 个子智能体'), tasks && tasks + t(' 个后台任务')].filter(Boolean);
+            return t('等待') + items.join(t('和')) + t('完成') + (titles ? '（' + titles + '）' : '');
           }
         }
         return;
@@ -365,19 +370,19 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (el.closest('[data-testid=conversation-navigator-card]')) {
       if (attr === 'aria-label') {
         const jump = /^Go to turn (\d+) of (\d+)$/.exec(source);
-        if (jump) return '跳转到第 ' + jump[1] + ' 轮，共 ' + jump[2] + ' 轮';
+        if (jump) return t('跳转到第 ') + jump[1] + t(' 轮，共 ') + jump[2] + t(' 轮');
       }
       if (!attr && el.matches('.line-clamp-2 > .text-muted-foreground')) {
-        if (word === 'no message text') return '（无内容）';
-        if (word === "couldn't load message") return '无法加载消息';
+        if (word === 'no message text') return t('（无内容）');
+        if (word === "couldn't load message") return t('无法加载消息');
       }
       if (!attr && word === 'of' && el.closest('.tabular-nums')) return '/';
-      if (!attr && el.matches('.sr-only') && word === 'loading...') return '正在加载…';
+      if (!attr && el.matches('.sr-only') && word === 'loading...') return t('正在加载…');
       return;
     }
     if (attr === 'aria-label' && el.matches('[data-testid=conversation-navigator-turn]')) {
       const turn = /^Turn (\d+) of (\d+)$/.exec(source);
-      if (turn) return '第 ' + turn[1] + ' 轮，共 ' + turn[2] + ' 轮';
+      if (turn) return t('第 ') + turn[1] + t(' 轮，共 ') + turn[2] + t(' 轮');
     }
     // The ref next to the mode name is repository data, even when named "Branch" or "New".
     if (el.closest('[data-testid=diff-view-mode-detail]') ||
@@ -385,7 +390,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (review.has(word) || source.startsWith('All changes since ')) {
       if (el.matches('[data-testid=diff-view-mode-option], [data-testid=diff-view-mode-trigger] > span:first-child') ||
           (el.matches('.line-clamp-2') && el.closest('[role=option]')?.querySelector('[data-testid=diff-view-mode-option]'))) {
-        return review.get(word) ?? ('与 ' + source.slice('All changes since '.length) + ' 相比的所有更改');
+        return review.get(word) ?? (t('与 ') + source.slice('All changes since '.length) + t(' 相比的所有更改'));
       }
       const section = el.closest('[data-testid^="review-changes-section-"]');
       if (section && (section.firstElementChild?.contains(el) || (word === 'no file changes' && el.matches('div.text-muted-foreground.text-sm.px-2'))))
@@ -406,7 +411,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (word === 'new conversation') {
       const button = document.querySelector('[data-testid=new-conversation-button]');
       const tooltipId = el.closest('[role=tooltip]')?.id;
-      if (button?.contains(el) || (tooltipId && tooltipId === button?.dataset.tooltipId)) return '新会话';
+      if (button?.contains(el) || (tooltipId && tooltipId === button?.dataset.tooltipId)) return t('新会话');
     }
     if (word === 'conversations' && el.closest('[data-testid=section-header][data-section-id=standalone] h2'))
       return common.get('recent conversations');
@@ -414,23 +419,23 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (sideQuestionName) {
       const prefix = 'Edit side question title: ';
       if (attr === 'aria-label' && el === sideQuestionName && source.startsWith(prefix))
-        return '编辑旁支提问标题：' + source.slice(prefix.length);
+        return t('编辑旁支提问标题：') + source.slice(prefix.length);
       return;
     }
     if (el.matches('[data-testid=side-question-tab-header-title],[data-testid=side-question-tab-header-prefix]')) {
-      if (source.startsWith('Side Question:')) return '旁支提问：' + source.slice('Side Question:'.length).trimStart();
+      if (source.startsWith('Side Question:')) return t('旁支提问：') + source.slice('Side Question:'.length).trimStart();
       return common.get(word);
     }
     if (word === 'quote' && el.closest('.agy-selection-pill button')) return menuWords.get(word);
     // With text transitions enabled the timer has separate prefix, digit and unit nodes.
     if (/^(?:thinking|thought|for\b|\d*s$)/i.test(source) && el.closest(thinkingStatus)) {
       const timer = /^(Thinking for|Thought for) (\d+)s$/.exec(source);
-      if (timer) return (timer[1] === 'Thinking for' ? '正在思考，已用时 ' : '已思考 ') + timer[2] + ' 秒';
+      if (timer) return (timer[1] === 'Thinking for' ? t('正在思考，已用时 ') : t('已思考 ')) + timer[2] + t(' 秒');
       if (word === 'thinking' || word === 'thought process') return common.get(word);
       if (el.closest('[data-slot]') || el.querySelector(':scope > [data-slot]')) {
-        if (word === 'thinking for') return '正在思考，已用时';
-        if (word === 'thought for') return '已思考';
-        if (/^(?:for )?\d*s$/.test(word)) return word.replace(/^for /, '已用时 ').replace(/s$/, ' 秒');
+        if (word === 'thinking for') return t('正在思考，已用时');
+        if (word === 'thought for') return t('已思考');
+        if (/^(?:for )?\d*s$/.test(word)) return word.replace(/^for /, t('已用时 ')).replace(/s$/, t(' 秒'));
       }
     }
     if (attr === 'data-slot-out') return;
@@ -440,18 +445,18 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
       const age = relativeTime(word);
       if (age) return age;
     }
-    if (word === 'working' && el.closest(liveStatus)) return '正在处理';
+    if (word === 'working' && el.closest(liveStatus)) return t('正在处理');
     if (word === 'new' && el.closest('[data-testid=model-selector-panel]')) return 'New';
     const reviewed = interactionText(el, node, attr, source, word);
     if (reviewed !== undefined) return reviewed ?? undefined;
     if (/^\d+[smhdw]$/.test(word) && el.closest('.agy-row-status')) {
-      const units = {s:'秒', m:'分', h:'小时', d:'天', w:'周'};
+      const units = {s:t('秒'), m:t('分'), h:t('小时'), d:t('天'), w:t('周')};
       return word.slice(0, -1) + units[word.at(-1)];
     }
     if (!attr && el.classList.contains('home-greeting-title')) {
       const forms = [
-        [/^Hey (.+), what should we build today\?$/, name => name === 'there' ? '今天想做点什么？' : name + '，今天想做点什么？'],
-        [/^Welcome back(?:, (.+))?\. Where should we pick up\?$/, name => (name ? name + '，' : '') + '欢迎回来。想从哪里继续？'],
+        [/^Hey (.+), what should we build today\?$/, name => name === 'there' ? t('今天想做点什么？') : name + t('，今天想做点什么？')],
+        [/^Welcome back(?:, (.+))?\. Where should we pick up\?$/, name => (name ? name + '，' : '') + t('欢迎回来。想从哪里继续？')],
         [/^Good to see you(?:, (.+))?\. What's next\?$/, name => (name ? name + '，' : '') + '很高兴见到你。接下来想做什么？']
       ];
       for (const [pattern, render] of forms) {
@@ -471,11 +476,11 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
       el.closest('[data-testid]').firstElementChild?.matches('span.truncate');
     if (attr === 'aria-label') {
       const prefixes = {
-        'model-selector-trigger': ['Select model, current: ', '选择模型，当前为'],
-        'project-selector-trigger': ['Select project, current: ', '选择项目，当前为'],
-        'branch-pill-trigger': ['Branch, current: ', '当前分支：'],
-        'location-selector-trigger': ['Where the agent runs, current: ', '智能体运行位置：'],
-        'permissions-selector-trigger': ['Agent permissions preset selector, current: ', '选择智能体权限，当前为']
+        'model-selector-trigger': ['Select model, current: ', t('选择模型，当前为')],
+        'project-selector-trigger': ['Select project, current: ', t('选择项目，当前为')],
+        'branch-pill-trigger': ['Branch, current: ', t('当前分支：')],
+        'location-selector-trigger': ['Where the agent runs, current: ', t('智能体运行位置：')],
+        'permissions-selector-trigger': ['Agent permissions preset selector, current: ', t('选择智能体权限，当前为')]
       };
       const pair = Object.hasOwn(prefixes, id) && prefixes[id];
       if (pair && source.startsWith(pair[0])) {
@@ -488,49 +493,49 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (id === 'project-selector-trigger' && !attr)
       return standalone && source === 'No Project' ? common.get(word) : undefined;
     if (el.closest('[data-testid=featured-carousel]') && el.closest('a,button')) {
-      if (source.startsWith('Details for ')) return '查看 ' + source.slice(12) + ' 的详情';
-      if (source.startsWith('Add ')) return '添加 ' + source.slice(4);
+      if (source.startsWith('Details for ')) return t('查看 ') + source.slice(12) + t(' 的详情');
+      if (source.startsWith('Add ')) return t('添加 ') + source.slice(4);
     }
     if (id === 'sidecar-list-empty' && !attr) {
       if (el.dataset.testid === id && el.childNodes.length > 2) {
         const nodeIndex = Array.prototype.indexOf.call(el.childNodes, node);
         // One React text node contains the search query, including any dictionary words.
-        if (nodeIndex === 0) return '没有';
-        if (nodeIndex === 1 && word === 'automations') return '定时任务';
-        if (word === 'match “' && nodeIndex === 2) return '匹配“';
+        if (nodeIndex === 0) return t('没有');
+        if (nodeIndex === 1 && word === 'automations') return t('定时任务');
+        if (word === 'match “' && nodeIndex === 2) return t('匹配“');
         if (word === '”.' && nodeIndex === 4) return '”。';
         return;
       }
-      if (word === 'no') return '暂无';
+      if (word === 'no') return t('暂无');
       if (word === 'yet') return '';
     }
     if (word === 'at' && el.closest('[data-testid*=schedule], [data-testid=new-sidecar-modal]')) return '';
     if (/^required to (create|continue): /i.test(source) && el.closest('[data-testid=new-sidecar-modal]')) {
       const [action, rest] = source.split(': ');
-      const fields = rest.split(', ').map(f => ({title:'标题',instructions:'任务指令',project:'项目',name:'名称',trigger:'触发条件'})[f]);
-      if (fields.every(Boolean)) return (action.toLowerCase().endsWith('create') ? '创建' : '继续') + '前请填写' + fields.join('、');
+      const fields = rest.split(', ').map(f => ({title:t('标题'),instructions:t('任务指令'),project:t('项目'),name:t('名称'),trigger:t('触发条件')})[f]);
+      if (fields.every(Boolean)) return (action.toLowerCase().endsWith('create') ? t('创建') : t('继续')) + t('前请填写') + fields.join('、');
     }
     if (el.closest(settingPage) && word.startsWith('you have used ')) {
       const m = /^You have used some of your (weekly|5-hour) limit, it will fully refresh in (.+)\.$/i.exec(source);
       if (m && /^(?:\d+ (?:days?|hours?|minutes?)(?:, | and )?)+$/.test(m[2])) {
         const duration = m[2].replace(/(\d+) (days?|hours?|minutes?)/g, (_, n, unit) =>
-          n + ({d:' 天',h:' 小时',m:' 分钟'})[unit[0]]).replace(/, | and /g, ' ');
-        return (m[1] === 'weekly' ? '本周' : '五小时窗口的') + '额度已部分使用，将在 ' + duration + '后全部恢复。';
+          n + ({d:t(' 天'),h:t(' 小时'),m:t(' 分钟')})[unit[0]]).replace(/, | and /g, ' ');
+        return (m[1] === 'weekly' ? t('本周') : t('五小时窗口的')) + t('额度已部分使用，将在 ') + duration + t('后全部恢复。');
       }
     }
     if (word.startsWith('your plan: ') && el.closest(settingPage))
-      return '当前套餐：' + source.slice(11);
+      return t('当前套餐：') + source.slice(11);
     if (el.closest('[data-testid=changed-files-card-header]')) {
       const count = /^(\d+) files? changed$/.exec(source);
-      if (count) return '已更改 ' + count[1] + ' 个文件';
+      if (count) return t('已更改 ') + count[1] + t(' 个文件');
     }
     if (el.closest('[data-testid=agent-response]') && el.closest('button,[aria-expanded]')) {
       const duration = /^(Thinking for|Thought for) (\d+)s$/.exec(source);
-      if (duration) return (duration[1] === 'Thought for' ? '已思考 ' : '正在思考，已用时 ') + duration[2] + ' 秒';
+      if (duration) return (duration[1] === 'Thought for' ? t('已思考 ') : t('正在思考，已用时 ')) + duration[2] + t(' 秒');
     }
     if (id === 'browser-subagent-steps-earlier') {
       const earlier = /^Show (\d+) earlier steps?$/.exec(source);
-      if (earlier) return '展开之前的 ' + earlier[1] + ' 个步骤';
+      if (earlier) return t('展开之前的 ') + earlier[1] + t(' 个步骤');
     }
     if (!known) return;
     const inPrefs = el.closest(settingPage);
@@ -562,14 +567,14 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
         !(el.matches('.text-secondary-foreground.px-2.py-1') && word === 'user cancelled agent execution.')) return;
     if (!inPrefs && !el.closest(surfaces) && !(attr && el.matches('input,textarea,[contenteditable=true]')) && !el.matches('[aria-label="Go Back"],[aria-label="Go Forward"],[data-agy-history]') &&
         !(word === 'user cancelled agent execution.' && el.matches('.text-secondary-foreground.px-2.py-1'))) return;
-    if (word === 'new' && el.closest('[data-testid=customization-new-badge]')) return '新';
+    if (word === 'new' && el.closest('[data-testid=customization-new-badge]')) return t('新');
     if (inPrefs && inSettings) return settings.get(word);
     return common.get(word);
   }
 
   function conversationCounts(text) {
-    return text.replace(/(\d+) active conversations?/g, '$1 个未归档会话')
-      .replace(/(\d+) archived conversations?/g, '$1 个已归档会话').replace(' and ', '和 ');
+    return text.replace(/(\d+) active conversations?/g, t('$1 个未归档会话'))
+      .replace(/(\d+) archived conversations?/g, t('$1 个已归档会话')).replace(' and ', t('和 '));
   }
 
   function projectDeletionRow(node, el) {
@@ -579,16 +584,16 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     // The first strong contains the project or automation name, even when it looks like UI text.
     if (el.matches('strong')) return el.previousElementSibling ? conversationCounts(node.data) : node.data;
     switch (node.data) {
-      case 'Delete project': return '删除项目';
-      case 'Delete workspace': return '删除工作区';
-      case 'Delete ': return '删除';
-      case 'project': case 'Project': return '项目';
-      case 'workspace': case 'Workspace': return '工作区';
-      case 'Permanently delete': return '永久删除 ';
-      case ' including ': return '，同时删除其中的 ';
-      case 'This ': return '此';
-      case ' is managed by the': return '由定时任务“';
-      case ' automation and can only be deleted by deleting that automation.': return '”管理。如需删除，请删除该定时任务。';
+      case 'Delete project': return t('删除项目');
+      case 'Delete workspace': return t('删除工作区');
+      case 'Delete ': return t('删除');
+      case 'project': case 'Project': return t('项目');
+      case 'workspace': case 'Workspace': return t('工作区');
+      case 'Permanently delete': return t('永久删除 ');
+      case ' including ': return t('，同时删除其中的 ');
+      case 'This ': return t('此');
+      case ' is managed by the': return t('由定时任务“');
+      case ' automation and can only be deleted by deleting that automation.': return t('”管理。如需删除，请删除该定时任务。');
       case ' ': return '';
       case '.': return '。';
     }
@@ -603,19 +608,19 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     const heading = dialog.querySelector('h2');
     const title = original.get(heading?.firstChild)?.get('')?.source ?? heading?.textContent;
     if (title !== 'Delete Project' && title !== 'Delete Workspace') return;
-    if (el === heading) return title === 'Delete Project' ? menuWords.get('delete project') : '删除工作区';
+    if (el === heading) return title === 'Delete Project' ? menuWords.get('delete project') : t('删除工作区');
     const question = dialog.querySelector('p');
     if (el === question) {
-      if (node === el.firstChild) return '确定要删除';
+      if (node === el.firstChild) return t('确定要删除');
       if (node.nextSibling?.nodeName === 'STRONG') return '“';
-      if (node.previousSibling?.nodeName === 'STRONG') return '”吗？';
+      if (node.previousSibling?.nodeName === 'STRONG') return t('”吗？');
       return common.get(normalize(node.data));
     }
     if (el.parentElement === question) return node.data;
     const warning = question?.nextElementSibling;
     if (warning?.tagName !== 'P') return;
     if (el === warning) {
-      if (node === el.firstChild) return '此操作还会永久删除其中的 ';
+      if (node === el.firstChild) return t('此操作还会永久删除其中的 ');
       if (node.data === 'within it.') return '。';
       if (!node.data.trim()) return '';
     }
@@ -631,12 +636,12 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     if (value == null) return;
     const entry = original.get(node)?.get(attr);
     if (entry && value === entry.translated) {
-      if (current === 'zh-CN' && !recheck) return;
+      if (entry.locale === current && !recheck) return;
       value = entry.source;
       if (attr) node.setAttribute(attr, value); else node.data = value;
     }
     if (entry) original.get(node).delete(attr);
-    if (current !== 'zh-CN') return;
+    if (current === 'en') return;
     const fragment = attr ? undefined : projectDeletionRow(node, el) ?? deleteDialogText(node, el);
     if (fragment === undefined && !value.trim()) return;
     const result = fragment ?? translation(el, value, attr, node);
@@ -644,7 +649,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     const translated = fragment !== undefined || el.closest('[data-testid=sidecar-list-empty]') ? result : value.replace(/\S(?:[\s\S]*\S)?/, () => result);
     if (translated === value) return;
     if (!original.has(node)) original.set(node, new Map());
-    original.get(node).set(attr, {source:value, translated});
+    original.get(node).set(attr, {source:value, translated, locale:current});
     if (attr) node.setAttribute(attr, translated); else node.data = translated;
   }
 
@@ -672,9 +677,9 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
   }
 
   function localizePickerDescription(el) {
-    const command = current === 'zh-CN' && systemCommandOption(el);
+    const command = current !== 'en' && systemCommandOption(el);
     const entry = command && dictionary.systemCommandDescriptions[command.name];
-    if (entry && entry.source === command.source) el.dataset.agyCommandDescription = entry.zh;
+    if (entry && entry.source === command.source) el.dataset.agyCommandDescription = t(entry.zh);
     else el.removeAttribute('data-agy-command-description');
   }
 
@@ -716,7 +721,7 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
   const settingsUI = createSettings(pluginVersion, palettes, () => pref, change => {
     sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
     window.__agyPureSaveLanguage?.(JSON.stringify(pref));
-  });
+  }, localize);
 
   function sync(input) {
     const value = normalizePreference(input, palettes);

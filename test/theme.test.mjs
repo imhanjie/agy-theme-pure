@@ -8,10 +8,17 @@ import { patchWorkbenchScript, themeWorkbenchScript } from '../workbench-resourc
 import { escapeXml, isSupportedNodeVersion, renderLaunchAgentPlist } from '../install.mjs';
 
 test('first launch uses only the first macOS language, with English as the fallback', () => {
-  for (const language of ['zh', 'zh-Hans-CN', 'zh-Hant-TW', 'zh_HK', 'yue-Hant-HK']) {
+  for (const language of ['zh', 'zh-Hans-CN', 'zh-Hans-TW', 'zh-CN', 'yue-Hans']) {
     assert.equal(systemDefaultLocale(`(\n  "${language}",\n  "en-US"\n)`), 'zh-CN');
   }
-  for (const languages of ['(en, "zh-Hans")', '("fr-CA", "zh-Hant")', '(ja)', '()', '', null]) {
+  for (const language of ['zh-Hant', 'zh-Hant-CN', 'zh_HK', 'zh-TW', 'zh-MO', 'yue-Hant-HK', 'cmn-Hant-TW']) {
+    assert.equal(systemDefaultLocale(`("${language}", "en-US")`), 'zh-TW');
+  }
+  for (const [language, locale] of [['ja', 'ja'], ['ja-JP', 'ja'], ['ko_KR', 'ko'], ['ko', 'ko']]) {
+    assert.equal(systemDefaultLocale(`("${language}", en)`), locale);
+    assert.equal(normalizePreference({locale, time: 9}).locale, locale);
+  }
+  for (const languages of ['(en, "zh-Hans")', '("fr-CA", "zh-Hant")', '()', '', null]) {
     assert.equal(systemDefaultLocale(languages), 'en');
   }
 });
@@ -20,6 +27,7 @@ test('legacy preferences keep the language and use the current appearance defaul
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
     locale: 'en', palette: 'classic', smoothing: true, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true, audioVisualizer: false, time: 9
   });
+  assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
   const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, audioVisualizer: false, time: 10};
   assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true});
   assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true, showOverviewUsage: true});

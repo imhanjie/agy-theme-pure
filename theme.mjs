@@ -280,25 +280,31 @@ function paletteStyles(themes) {
 const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
-  const [stylesheet, sidebar, language, settings, catalog, manifest, paletteSource] = await Promise.all(
-    ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'zh-CN.json', 'package.json', 'palettes.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const [stylesheet, sidebar, language, settings, catalog, traditional, japanese, korean, manifest, paletteSource] = await Promise.all(
+    ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'package.json', 'palettes.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
   const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}';
-  const version = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(catalog)
+  const version = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(catalog).update(traditional).update(japanese).update(korean)
     .update(paletteSource).update(normalizePreference.toString()).update(pluginVersion).digest('hex');
-  const assets = { css, sidebar, language, settings, catalog: JSON.parse(catalog), version, pluginVersion, options };
+  const assets = { css, sidebar, language, settings, catalog: JSON.parse(catalog), translations: {'zh-TW': JSON.parse(traditional), ja: JSON.parse(japanese), ko: JSON.parse(korean)}, version, pluginVersion, options };
   if (!watchFiles) cachedAssets = assets;
   return assets;
 }
 
 async function bundle() {
-  const { css, sidebar, language, settings, catalog, version, pluginVersion, options } = await readAssets();
+  const { css, sidebar, language, settings, catalog, translations, version, pluginVersion, options } = await readAssets();
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
-    (${sidebar})(${JSON.stringify(css)}, version);
-    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)});
+    const translations = ${JSON.stringify(translations)};
+    const localize = (locale, text, english = text) => {
+      if (locale === 'zh-CN') return text;
+      const entries = translations[locale];
+      return entries && Object.hasOwn(entries, text) ? entries[text] : (locale === 'zh-TW' ? text : english);
+    };
+    (${sidebar})(${JSON.stringify(css)}, version, localize);
+    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)}, localize);
     return version;})()`;
   return {version, source};
 }

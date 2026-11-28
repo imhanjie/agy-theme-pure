@@ -42,7 +42,7 @@ export async function stageAndReplace(root, version, populate) {
     await populate(next, stage);
     const pkg = JSON.parse(await readFile(join(next, 'package.json'), 'utf8'));
     if (pkg.name !== 'agy-theme-pure' || pkg.version !== version) throw Error('更新包名称或版本不匹配');
-    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'settings.js', 'language.js', 'zh-CN.json', 'node_modules/ws/package.json']) {
+    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'settings.js', 'language.js', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'node_modules/ws/package.json']) {
       if (!(await stat(join(next, name))).isFile()) throw Error('缺少运行文件：' + name);
     }
     // Load the runtime imports and verify the entry point before replacing anything.

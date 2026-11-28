@@ -321,15 +321,16 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'zh-CN.json'];
+  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json'];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {
-      const catalog = JSON.parse(await readFile(join(projectDir, 'zh-CN.json'), 'utf8'));
+      const [catalog, traditional, japanese, korean] = await Promise.all(['zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json'].map(async file =>
+        JSON.parse(await readFile(join(projectDir, file), 'utf8'))));
       const total = Object.values(catalog).reduce((sum, group) => sum + Object.keys(group).length, 0);
-      ok(`主题与词典文件完整（zh-CN.json 共 ${total} 条词条）`);
+      ok(`主题与词典文件完整（${total} 条中文词条，${Object.keys(traditional).length} 条繁体译文，${Object.keys(japanese).length} 条日语译文，${Object.keys(korean).length} 条韩语译文）`);
     } catch (error) {
-      fail(`zh-CN.json 解析失败：${error.message}`);
+      fail(`界面词典解析失败：${error.message}`);
     }
   } else {
     fail(`缺少核心文件：${missing.join(', ')}`);
@@ -380,7 +381,7 @@ async function cmdDoctor() {
 
 function printHelp() {
   console.log([
-    'agy-theme-pure 管理工具（macOS Antigravity 明暗主题与简体中文）',
+    'agy-theme-pure 管理工具（macOS Antigravity 明暗主题与多语言界面）',
     '',
     '用法：node install.mjs <命令> [选项]',
     '',

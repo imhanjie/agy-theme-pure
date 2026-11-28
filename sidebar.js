@@ -1,5 +1,5 @@
 // Invoked inside a verified Antigravity document by the local loader.
-function mountSidebar(css, version) {
+function mountSidebar(css, version, localize) {
   const navSelector = '[data-testid="sidebar-split"] [role="navigation"]';
   const nav = document.querySelector(navSelector);
   if (!nav?.closest('.agy-shell') && !document.querySelector('.settings-modal-container')) return null;
@@ -7,6 +7,7 @@ function mountSidebar(css, version) {
   if (previous?.version === version && previous.nav === nav) return version;
   previous?.remove();
   const root = document.documentElement;
+  const t = (zh, en) => localize(root.lang, zh, en);
   const style = document.createElement('style');
   style.id = 'agy-pure-sidebar-style';
   style.textContent = css;
@@ -218,7 +219,13 @@ function mountSidebar(css, version) {
     panel.setAttribute('aria-label', 'Account');
     button.popoverTargetElement = panel;
     button.setAttribute('aria-haspopup', 'dialog');
-    panel.innerHTML = '<div class="agy-account-profile"><span class="agy-avatar"></span><span class="agy-account-name"></span></div><button type="button" class="agy-account-settings" autofocus>Settings</button>';
+    panel.innerHTML = `<div class="agy-account-profile">
+      <span class="agy-avatar"></span>
+      <div class="agy-account-details">
+        <span class="agy-account-name"></span>
+        <span class="agy-account-email" data-agy-account-identity></span>
+      </div>
+    </div><button type="button" class="agy-account-settings" autofocus>Settings</button>`;
     const settings = panel.querySelector('.agy-account-settings');
     const gear = nativeSettings().querySelector('svg')?.cloneNode(true);
     if (gear) settings.prepend(gear);
@@ -231,16 +238,23 @@ function mountSidebar(css, version) {
     button.append(avatar);
     const avatars = [avatar, panel.querySelector('.agy-avatar')];
     const name = panel.querySelector('.agy-account-name');
-    let previousName, previousPhoto;
+    const email = panel.querySelector('.agy-account-email');
+    let previousName, previousEmail, previousPhoto;
     function renderAccount() {
       const user = store.getState().userStatus;
-      const label = user?.name?.trim() || user?.email?.trim() || '';
+      const address = user?.email?.trim() || '';
+      const label = user?.name?.trim() || address;
       const photo = user?.profilePictureUrl || '';
-      if (label === previousName && photo === previousPhoto) return;
+      if (label === previousName && address === previousEmail && photo === previousPhoto) return;
       previousName = label;
+      previousEmail = address;
       previousPhoto = photo;
       name.toggleAttribute('data-agy-account-identity', !!label);
       name.textContent = label || 'Account';
+      name.title = label;
+      email.textContent = address;
+      email.title = address;
+      email.hidden = !address || address === label;
       const initials = label.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?';
       for (const target of avatars) {
         target.setAttribute('aria-hidden', 'true');
@@ -303,9 +317,9 @@ function mountSidebar(css, version) {
     const account = () => store?.getState().userStatus?.email;
     let owner = account();
     function render() {
-      const zh = root.lang.startsWith('zh');
-      const title = zh ? '订阅额度' : 'Subscription quota';
-      const unavailable = zh ? '暂无额度信息' : 'Quota unavailable';
+      const localized = root.lang.startsWith('zh') || root.lang === 'ja' || root.lang === 'ko';
+      const title = t('订阅额度', 'Subscription quota');
+      const unavailable = t('暂无额度信息', 'Quota unavailable');
       panel.setAttribute('aria-label', title);
       const heading = document.createElement('strong');
       heading.textContent = title;
@@ -316,8 +330,8 @@ function mountSidebar(css, version) {
         const isGemini = /^gemini(?: models)?$/i.test(group.displayName?.trim() ?? '');
         const section = document.createElement('section');
         const isClaude = /^claude and gpt models$/i.test(group.displayName?.trim() ?? '');
-        const groupName = (zh && isGemini && 'Gemini 模型') || (zh && isClaude && 'Claude 和 GPT 模型') ||
-          group.displayName || (zh ? '模型额度' : 'Model quota');
+        const groupName = (isGemini && t('Gemini 模型', group.displayName)) || (isClaude && t('Claude 和 GPT 模型', group.displayName)) ||
+          group.displayName || t('模型额度', 'Model quota');
         const groupTitle = document.createElement('h3');
         groupTitle.textContent = groupName;
         if (isGemini || isClaude) {
@@ -331,7 +345,7 @@ function mountSidebar(css, version) {
         const order = {'5h': 0, weekly: 1};
         const buckets = [...group.buckets].sort((a, b) => (order[a.window] ?? 2) - (order[b.window] ?? 2));
         for (const bucket of buckets) {
-          const windowName = {weekly:zh ? '本周' : 'This week', '5h':zh ? '5 小时' : '5 hours'}[bucket.window] ||
+          const windowName = {weekly:t('本周', 'This week'), '5h':t('5 小时', '5 hours')}[bucket.window] ||
             bucket.displayName || bucket.window || title;
           const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
@@ -344,18 +358,18 @@ function mountSidebar(css, version) {
           label.textContent = windowName;
           row.append(label, amount);
           if (valid) {
-            const remaining = zh ? '剩余 ' + percent + '%' : percent + '% left';
+            const remaining = localized ? t('剩余 ') + percent + '%' : percent + '% left';
             let detail = '';
             const ms = Number(bucket.resetTime?.seconds) * 1000;
-            if (fraction === 1) detail = zh ? '可用' : 'available';
+            if (fraction === 1) detail = t('可用', 'available');
             else if (Number.isFinite(ms) && ms > 0) {
               const weekly = bucket.window === 'weekly';
-              let time = new Intl.DateTimeFormat(zh ? 'zh-CN' : 'en', {
-                weekday: weekly && !zh ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+              let time = new Intl.DateTimeFormat(root.lang || 'en', {
+                weekday: weekly && !localized ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
               }).format(ms);
-              if (weekly && zh) time = new Intl.DateTimeFormat('zh-CN', {weekday: 'short'}).format(ms) + ' ' + time;
-              detail = zh ? time + ' 重置' : 'resets ' + time;
-              amount.title = new Date(ms).toLocaleString(zh ? 'zh-CN' : 'en');
+              if (weekly && localized) time = new Intl.DateTimeFormat(root.lang, {weekday: 'short'}).format(ms) + ' ' + time;
+              detail = localized ? time + t(' 重置') : 'resets ' + time;
+              amount.title = new Date(ms).toLocaleString(root.lang || 'en');
             }
             amount.textContent = detail ? remaining + ' · ' + detail : remaining;
             const bar = document.createElement('progress');
@@ -365,19 +379,19 @@ function mountSidebar(css, version) {
             bar.setAttribute('aria-valuetext', remaining);
             row.append(bar);
           } else {
-            amount.textContent = bucket.disabled ? (zh ? '未启用' : 'Disabled') : unavailable;
+            amount.textContent = bucket.disabled ? t('未启用', 'Disabled') : unavailable;
           }
           section.append(row);
         }
         panel.append(section);
       }
-      const state = pending ? (zh ? '正在读取…' : 'Loading…') : unavailable;
+      const state = pending ? t('正在读取…', 'Loading…') : unavailable;
       if (!panel.querySelector('section')) {
         const empty = document.createElement('small');
         empty.textContent = state;
         panel.append(empty);
       }
-      const lines = [zh ? 'Gemini 剩余额度' : 'Gemini remaining quota'];
+      const lines = [t('Gemini 剩余额度', 'Gemini remaining quota')];
       for (const period of windows) {
         const fraction = geminiQuota.get(period.key);
         const level = fraction ?? 0;
@@ -390,8 +404,8 @@ function mountSidebar(css, version) {
           button.toggleAttribute('data-week-unknown', fraction === undefined);
         }
         const value = fraction === undefined ? state : Math.round(fraction * 100) + '%';
-        const position = period.key === '5h' ? (zh ? '外环' : 'Ring') : (zh ? '菱形' : 'Diamond');
-        lines.push(position + ' · ' + (zh ? period.zh : period.en) + '  ' + value);
+        const position = period.key === '5h' ? t('外环', 'Ring') : t('菱形', 'Diamond');
+        lines.push(position + ' · ' + t(period.zh, period.en) + '  ' + value);
       }
       button.title = lines.join('\n');
       button.setAttribute('aria-label', lines.join('，'));
@@ -457,10 +471,10 @@ function mountSidebar(css, version) {
       const [label, amount] = row.firstChild.children;
       const bar = row.lastChild;
       panel.append(row);
-      return (name, ratio, zh, prefix = '') => {
+      return (name, ratio, prefix = '') => {
         const value = ratio === null ? null : Math.max(0, Math.min(100, ratio * 100));
-        let text = zh ? '暂无数据' : 'No data';
-        if (value !== null) text = prefix + value.toLocaleString(zh ? 'zh-CN' : 'en', {maximumFractionDigits: 1}) + '%';
+        let text = t('暂无数据', 'No data');
+        if (value !== null) text = prefix + value.toLocaleString(root.lang || 'en', {maximumFractionDigits: 1}) + '%';
         if (label.textContent !== name) label.textContent = name;
         if (amount.textContent !== text) amount.textContent = text;
         if (bar.value !== (value ?? 0)) bar.value = value ?? 0;
@@ -500,43 +514,42 @@ function mountSidebar(css, version) {
         groups.map(g => [g.name, g.numTokens])]);
       if (key === painted) return;
       painted = key;
-      const zh = root.lang.startsWith('zh');
-      const name = zh ? '本次会话' : 'This session';
+      const name = t('本次会话', 'This session');
       heading.textContent = name;
       panel.setAttribute('aria-label', name);
       const prefix = usage ? compact.format(usage.estimatedTokensUsed) + ' / ' + compact.format(usage.maxContextTokens) + ' · ' : '';
-      context(zh ? '上下文' : 'Context', usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, zh, prefix);
+      context(t('上下文', 'Context'), usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, prefix);
       breakdown.hidden = !groups.length;
-      detailsLabel.textContent = zh ? '明细' : 'Details';
-      actionLabel.textContent = breakdown.open ? (zh ? '收起' : 'Collapse') : (zh ? '展开' : 'Expand');
+      detailsLabel.textContent = t('明细', 'Details');
+      actionLabel.textContent = breakdown.open ? t('收起', 'Collapse') : t('展开', 'Expand');
       if (breakdown.open) {
         const headers = table.tHead.rows[0].cells;
-        headers[0].textContent = zh ? '类别' : 'Category';
-        headers[1].textContent = zh ? '用量' : 'Usage';
-        headers[2].textContent = zh ? '占已用' : '% of used';
-        const locale = zh ? 'zh-CN' : 'en';
+        headers[0].textContent = t('类别', 'Category');
+        headers[1].textContent = t('用量', 'Usage');
+        headers[2].textContent = t('占已用', '% of used');
+        const locale = root.lang || 'en';
         const body = table.tBodies[0];
         body.replaceChildren();
         groups.sort((a, b) => b.numTokens - a.numTokens);
         for (const group of groups) {
           const row = body.insertRow();
-          row.insertCell().textContent = (zh && groupLabels.get(group.name)) || group.name;
+          row.insertCell().textContent = t(groupLabels.get(group.name), group.name) || group.name;
           const thousands = group.numTokens / 1000;
           row.insertCell().textContent = thousands.toLocaleString(locale, {maximumFractionDigits: thousands < 1 ? 3 : 1}) + 'K';
           row.insertCell().textContent = usage.estimatedTokensUsed > 0
             ? (group.numTokens / usage.estimatedTokensUsed).toLocaleString(locale, {style: 'percent', maximumFractionDigits: 1}) : '—';
         }
       }
-      modelRow(zh ? '模型' : 'Model', modelName || '—');
-      const cacheLabel = zh ? '缓存命中率' : 'Cache hit rate';
+      modelRow(t('模型', 'Model'), modelName || '—');
+      const cacheLabel = t('缓存命中率', 'Cache hit rate');
       const cachePercent = stats => stats?.total > 0
-        ? (stats.read / stats.total).toLocaleString(zh ? 'zh-CN' : 'en', {style: 'percent', maximumFractionDigits: 1})
+        ? (stats.read / stats.total).toLocaleString(root.lang || 'en', {style: 'percent', maximumFractionDigits: 1})
         : '—';
       cache(cacheLabel, cachePercent(counts));
-      answerTitle.textContent = zh ? '上次回答' : 'Last answer';
-      outputRow(zh ? '正文用量' : 'Response tokens', answerTokens == null ? '—' : answerTokens.toLocaleString(zh ? 'zh-CN' : 'en') + ' tok');
-      speedRow(zh ? '生成速率' : 'Generation speed', answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
-      firstTokenRow(zh ? '首 Token 耗时' : 'Time to first token', answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
+      answerTitle.textContent = t('上次回答', 'Last answer');
+      outputRow(t('正文用量', 'Response tokens'), answerTokens == null ? '—' : answerTokens.toLocaleString(root.lang || 'en') + ' tok');
+      speedRow(t('生成速率', 'Generation speed'), answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
+      firstTokenRow(t('首 Token 耗时', 'Time to first token'), answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
       answerCache(cacheLabel, cachePercent(answer));
     }
     breakdown.addEventListener('toggle', paint);
@@ -630,11 +643,10 @@ function mountSidebar(css, version) {
           const key = [root.lang, used, total, enabled].join('/');
           if (last === key) return;
           last = key;
-          const zh = root.lang.startsWith('zh');
-          const locale = zh ? 'zh-CN' : 'en';
+          const locale = root.lang || 'en';
           const percent = Math.min(100, used / total * 100);
           const label = percent.toLocaleString(locale, {maximumFractionDigits:1}) + '%';
-          button.setAttribute('aria-label', (zh ? '上下文使用情况 · ' : 'Context usage · ') + label);
+          button.setAttribute('aria-label', t('上下文使用情况 · ', 'Context usage · ') + label);
           button.title = enabled ? '' : used.toLocaleString(locale) + ' / ' + total.toLocaleString(locale) + ' · ' + label;
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';

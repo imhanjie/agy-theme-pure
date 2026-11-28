@@ -302,7 +302,10 @@
     .agy-account-profile, .agy-account-settings { display: flex; align-items: center; gap: 10px; }
     .agy-account-profile { padding: 7px 8px 11px; margin-bottom: 4px; border-bottom: 1px solid var(--agy-line); }
     .agy-account-profile .agy-avatar { width: 28px; height: 28px; }
-    .agy-account-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+    .agy-account-details { display: grid; min-width: 0; gap: 2px; }
+    .agy-account-name, .agy-account-email { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .agy-account-name { font-weight: 600; }
+    .agy-account-email { font-size: 12px; line-height: 16px; color: var(--agy-muted); }
     .agy-account-settings {
       width: 100%;
       min-height: 32px;

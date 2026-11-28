@@ -2,6 +2,9 @@
   "classic": {
     "label": {
       "zh-CN": "Codex",
+      "zh-TW": "Codex",
+      "ja": "Codex",
+      "ko": "Codex",
       "en": "Codex"
     },
     "colors": {
@@ -50,6 +53,9 @@
   "claude": {
     "label": {
       "zh-CN": "Claude Code",
+      "zh-TW": "Claude Code",
+      "ja": "Claude Code",
+      "ko": "Claude Code",
       "en": "Claude Code"
     },
     "colors": {
@@ -75,6 +81,9 @@
   "sage": {
     "label": {
       "zh-CN": "淡绿",
+      "zh-TW": "淡綠",
+      "ja": "セージ",
+      "ko": "세이지",
       "en": "Sage"
     },
     "colors": {
@@ -98,7 +107,7 @@
     }
   },
   "mist": {
-    "label": {"zh-CN": "雾蓝", "en": "Blue Mist"},
+    "label": {"zh-CN": "雾蓝", "zh-TW": "霧藍", "ja": "霧の青", "ko": "안개빛 파랑", "en": "Blue Mist"},
     "colors": {
       "paper": ["#e7eff5", "#1d2a35"],
       "canvas": ["#f3f7fa", "#14202b"],
@@ -120,7 +129,7 @@
     }
   },
   "wisteria": {
-    "label": {"zh-CN": "浅藤紫", "en": "Wisteria"},
+    "label": {"zh-CN": "浅藤紫", "zh-TW": "淺藤紫", "ja": "藤色", "ko": "등나무 보라", "en": "Wisteria"},
     "colors": {
       "paper": ["#eee9f4", "#292333"],
       "canvas": ["#f8f5fb", "#1e1926"],
@@ -142,7 +151,7 @@
     }
   },
   "sand": {
-    "label": {"zh-CN": "暖沙", "en": "Warm Sand"},
+    "label": {"zh-CN": "暖沙", "zh-TW": "暖沙", "ja": "砂色", "ko": "따뜻한 모래색", "en": "Warm Sand"},
     "colors": {
       "paper": ["#f1e9d8", "#302a20"],
       "canvas": ["#faf6ec", "#231f18"],

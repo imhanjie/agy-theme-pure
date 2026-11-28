@@ -6,12 +6,17 @@ export function systemDefaultLocale(appleLanguages = spawnSync('/usr/bin/default
   encoding: 'utf8', timeout: 2000
 }).stdout) {
   const first = appleLanguages?.match(/^\s*\(\s*"?([\w-]+)/)?.[1] ?? '';
-  return /^(zh|yue|cmn)(?:[-_]|$)/i.test(first) ? 'zh-CN' : 'en';
+  const [language, ...parts] = first.toLowerCase().split(/[-_]/);
+  if (language === 'ja' || language === 'ko') return language;
+  if (!['zh', 'yue', 'cmn'].includes(language)) return 'en';
+  if (parts.includes('hans')) return 'zh-CN';
+  if (parts.includes('hant') || parts.some(part => ['tw', 'hk', 'mo'].includes(part))) return 'zh-TW';
+  return language === 'yue' ? 'zh-TW' : 'zh-CN';
 }
 
 // This function is also embedded in the renderer. Older files contain only locale and time.
 export function normalizePreference(value, catalog = palettes) {
-  if (!value || !['zh-CN', 'en'].includes(value.locale) ||
+  if (!value || !['zh-CN', 'zh-TW', 'en', 'ja', 'ko'].includes(value.locale) ||
       !Number.isSafeInteger(value.time) || value.time < 0) return null;
   const {palette = 'classic', smoothing = true, showContextUsage = true, showGeminiQuota = true, showOverviewUsage = true, audioVisualizer = false} = value;
   if (typeof palette !== 'string' || !Object.hasOwn(catalog, palette) || typeof smoothing !== 'boolean' ||
