@@ -6,6 +6,8 @@ permissions:
   contents: write
 jobs:
   release:
+    # Moving an existing tag must not republish its release.
+    if: github.event.created && !github.event.deleted
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
