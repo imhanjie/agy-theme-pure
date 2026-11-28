@@ -731,7 +731,6 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
     document.documentElement.dataset.agyFontSmoothing = value.smoothing ? 'on' : 'off';
     document.documentElement.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);
     document.documentElement.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
-    document.documentElement.dataset.agyOverviewUsage = value.showOverviewUsage ? 'on' : 'off';
     document.documentElement.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
     settingsUI.update();
     if (value.time) {
@@ -791,7 +790,6 @@ function mountLanguage(dictionary, preference, version, normalizePreference, cre
       document.documentElement.removeAttribute('data-agy-audio-visualizer');
       delete document.documentElement.dataset.agyContextUsage;
       delete document.documentElement.dataset.agyGeminiQuota;
-      delete document.documentElement.dataset.agyOverviewUsage;
       for (const el of document.querySelectorAll('[data-agy-history]')) el.removeAttribute('data-agy-history');
       if (originalLang == null) document.documentElement.removeAttribute('lang'); else document.documentElement.lang = originalLang;
       delete window.__agyPureLanguage;

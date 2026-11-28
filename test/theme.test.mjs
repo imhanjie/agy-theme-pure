@@ -25,15 +25,14 @@ test('first launch uses only the first macOS language, with English as the fallb
 
 test('legacy preferences keep the language and use the current appearance defaults', () => {
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', palette: 'classic', smoothing: true, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true, audioVisualizer: false, time: 9
+    locale: 'en', palette: 'classic', smoothing: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, time: 9
   });
   assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
   const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, audioVisualizer: false, time: 10};
-  assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true});
-  assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true, showOverviewUsage: true});
-  assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false, showOverviewUsage: true});
-  assert.equal(normalizePreference({...classic, showOverviewUsage: false}).showOverviewUsage, false);
-  assert.equal(normalizePreference({...classic, showOverviewUsage: 'false'}), null);
+  assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true});
+  assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true});
+  assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false});
+  assert.deepEqual(normalizePreference({...classic, showOverviewUsage: false}), normalizePreference(classic));
   assert.equal(normalizePreference({...classic, showGeminiQuota: 'false'}), null);
   assert.equal(normalizePreference({...classic, showContextUsage: 'false'}), null);
   assert.equal(normalizePreference({...classic, smoothing: 'false'}), null);

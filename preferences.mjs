@@ -18,8 +18,8 @@ export function systemDefaultLocale(appleLanguages = spawnSync('/usr/bin/default
 export function normalizePreference(value, catalog = palettes) {
   if (!value || !['zh-CN', 'zh-TW', 'en', 'ja', 'ko'].includes(value.locale) ||
       !Number.isSafeInteger(value.time) || value.time < 0) return null;
-  const {palette = 'classic', smoothing = true, showContextUsage = true, showGeminiQuota = true, showOverviewUsage = true, audioVisualizer = false} = value;
+  const {palette = 'classic', smoothing = true, showContextUsage = true, showGeminiQuota = true, audioVisualizer = false} = value;
   if (typeof palette !== 'string' || !Object.hasOwn(catalog, palette) || typeof smoothing !== 'boolean' ||
-      typeof showContextUsage !== 'boolean' || typeof showGeminiQuota !== 'boolean' || typeof showOverviewUsage !== 'boolean' || typeof audioVisualizer !== 'boolean') return null;
-  return {locale: value.locale, palette, smoothing, showContextUsage, showGeminiQuota, showOverviewUsage, audioVisualizer, time: value.time};
+      typeof showContextUsage !== 'boolean' || typeof showGeminiQuota !== 'boolean' || typeof audioVisualizer !== 'boolean') return null;
+  return {locale: value.locale, palette, smoothing, showContextUsage, showGeminiQuota, audioVisualizer, time: value.time};
 }

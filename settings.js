@@ -58,7 +58,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
 
   function update() {
     if (!view) return;
-    const {locale, smoothing, palette, showContextUsage, showGeminiQuota, showOverviewUsage, audioVisualizer} = getPreference();
+    const {locale, smoothing, palette, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
     view.page.querySelector('#agy-plugin-version-label').textContent = t('当前版本', 'Current version');
     view.page.querySelector('[for="agy-interface-language"]').textContent = t('界面语言', 'Display language');
     view.page.querySelector('[for="agy-font-smoothing"]').textContent = t('macOS 字体平滑', 'macOS font smoothing');
@@ -69,8 +69,6 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     view.page.querySelector('[for="agy-show-gemini-quota"]').textContent = t('侧边显示 Gemini 剩余额度', 'Show remaining Gemini quota in sidebar');
     view.contextUsage.checked = showContextUsage;
     view.geminiQuota.checked = showGeminiQuota;
-    view.overviewUsage.labels[0].textContent = t('悬浮上下文图标时显示会话用量', 'Show session usage when hovering over the context indicator');
-    view.overviewUsage.checked = showOverviewUsage;
     view.audio.checked = audioVisualizer;
     view.audio.labels[0].textContent = t('音频可视化', 'Audio visualizer');
     const hint = {
@@ -127,8 +125,6 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
         <input id="agy-show-context-usage" type="checkbox" role="switch"></div>
       <div class="agy-setting"><label for="agy-show-gemini-quota"></label>
         <input id="agy-show-gemini-quota" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><label for="agy-show-overview-usage"></label>
-        <input id="agy-show-overview-usage" type="checkbox" role="switch"></div>
       <div class="agy-setting"><div><label for="agy-audio-visualizer"></label>
         <div id="agy-audio-hint" role="status"></div></div>
         <input id="agy-audio-visualizer" type="checkbox" role="switch" aria-describedby="agy-audio-hint"></div>
@@ -181,8 +177,6 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     const palette = page.querySelector('#agy-color-palette');
     for (const id of Object.keys(palettes)) palette.add(new Option(palettes[id].label.en, id));
     const contextUsage = page.querySelector('#agy-show-context-usage');
-    const overviewUsage = page.querySelector('#agy-show-overview-usage');
-    overviewUsage.addEventListener('change', () => save({showOverviewUsage: overviewUsage.checked}));
     const geminiQuota = page.querySelector('#agy-show-gemini-quota');
     language.addEventListener('change', () => save({locale: language.value}));
     smoothing.addEventListener('change', () => save({smoothing: smoothing.checked}));
@@ -192,7 +186,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     const onNavigate = event => {
       if (!page.hidden && !entry.contains(event.target) && event.target.closest('button, a, input')) show(false);
     };
-    view = {sidebar, content, entry, button, page, style, language, smoothing, palette, contextUsage, geminiQuota, overviewUsage, audio, audioHint, action, status, notes, onNavigate};
+    view = {sidebar, content, entry, button, page, style, language, smoothing, palette, contextUsage, geminiQuota, audio, audioHint, action, status, notes, onNavigate};
     button.addEventListener('click', () => show(true));
     sidebar.addEventListener('click', onNavigate, true);
     document.head.append(style);

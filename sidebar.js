@@ -504,7 +504,7 @@ function mountSidebar(css, version, localize) {
     const outputRow = detail(answerSection), speedRow = detail(answerSection), firstTokenRow = detail(answerSection);
     const answerCache = detail(answerSection, 'agy-usage-detail agy-cache-rate');
     let id, usage, counts, modelName, answerTokens, answerStep;
-    const visible = () => !document.hidden && root.dataset.agyOverviewUsage !== 'off' && panel.matches(':popover-open');
+    const visible = () => !document.hidden && panel.matches(':popover-open');
     let painted;
     function paint() {
       const groups = (usage?.tokenGroups ?? []).filter(g => g?.name && Number.isSafeInteger(g.numTokens) && g.numTokens >= 0);
@@ -617,7 +617,7 @@ function mountSidebar(css, version, localize) {
       };
       function show() {
         cancelClose();
-        if (root.dataset.agyOverviewUsage === 'off' || tip.matches(':popover-open')) return;
+        if (tip.matches(':popover-open')) return;
         tip.showPopover({source:button});
         refresh();
       }
@@ -638,16 +638,13 @@ function mountSidebar(css, version, localize) {
       return {
         card,
         update(used, total) {
-          const enabled = root.dataset.agyOverviewUsage !== 'off';
-          if (!enabled && tip.matches(':popover-open')) tip.hidePopover();
-          const key = [root.lang, used, total, enabled].join('/');
+          const key = [root.lang, used, total].join('/');
           if (last === key) return;
           last = key;
           const locale = root.lang || 'en';
           const percent = Math.min(100, used / total * 100);
           const label = percent.toLocaleString(locale, {maximumFractionDigits:1}) + '%';
           button.setAttribute('aria-label', t('上下文使用情况 · ', 'Context usage · ') + label);
-          button.title = enabled ? '' : used.toLocaleString(locale) + ' / ' + total.toLocaleString(locale) + ' · ' + label;
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';
         },
@@ -713,7 +710,7 @@ function mountSidebar(css, version, localize) {
     refresh();
     const timer = setInterval(refresh, 1000);
     const preferenceObserver = new MutationObserver(refresh);
-    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-overview-usage']});
+    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage']});
     document.addEventListener('visibilitychange', refresh);
     return {
       usageRequest() {
