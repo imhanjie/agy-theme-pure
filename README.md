@@ -42,6 +42,10 @@ node install.mjs install --launch
 - 原生深色背景色可在「设置 → 外观 → 深色主题 → 背景色」单独微调；若 Antigravity 升级后部分补丁未生效，可运行 `npm run doctor` 并附带输出提 Issue。
 - 本地偏好与服务日志位于 `~/Library/Application Support/agy-theme-pure/` 与 `~/Library/Logs/agy-theme-pure.log`。
 
+## 致谢
+
+感谢 [LINUX DO](https://linux.do/) 社区。
+
 ---
 
 [MIT License](LICENSE) · 非官方社区项目，与 Google、Antigravity 或 OpenAI 无隶属关系。
