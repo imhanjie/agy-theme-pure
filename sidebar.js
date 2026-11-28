@@ -2,7 +2,7 @@
 function mountSidebar(css, version) {
   const navSelector = '[data-testid="sidebar-split"] [role="navigation"]';
   const nav = document.querySelector(navSelector);
-  if (!nav || !nav.closest('.agy-shell')) return null;
+  if (!nav?.closest('.agy-shell') && !document.querySelector('.settings-modal-container')) return null;
   const previous = globalThis.__agyPureSidebar;
   if (previous?.version === version && previous.nav === nav) return version;
   previous?.remove();
@@ -12,6 +12,14 @@ function mountSidebar(css, version) {
   style.textContent = css;
   document.head.append(style);
   root.setAttribute('data-agy-pure-sidebar', '');
+  if (!nav) {
+    globalThis.__agyPureSidebar = {nav, version, remove() {
+      style.remove();
+      root.removeAttribute('data-agy-pure-sidebar');
+      delete globalThis.__agyPureSidebar;
+    }};
+    return version;
+  }
   const observer = new ResizeObserver(([entry]) => {
     const width = entry.borderBoxSize[0]?.inlineSize ?? nav.offsetWidth;
     root.style.setProperty('--agy-pure-width', width + 'px');
@@ -252,7 +260,18 @@ function mountSidebar(css, version) {
     return () => { unsubscribe(); panel.remove(); button.remove(); };
   }
   const removeAccountMenu = installAccountMenu();
-  const removeQuota = installQuota();
+  let removeQuota;
+  function syncQuota() {
+    if (root.dataset.agyGeminiQuota === 'on') {
+      removeQuota ??= installQuota();
+    } else if (removeQuota) {
+      removeQuota();
+      removeQuota = undefined;
+    }
+  }
+  const quotaPreferenceObserver = new MutationObserver(syncQuota);
+  quotaPreferenceObserver.observe(root, {attributes:true, attributeFilter:['data-agy-gemini-quota']});
+  syncQuota();
   function installQuota() {
     const button = document.createElement('button');
     button.className = 'agy-quota-button';
@@ -285,7 +304,7 @@ function mountSidebar(css, version) {
     let owner = account();
     function render() {
       const zh = root.lang.startsWith('zh');
-      const title = zh ? '剩余额度' : 'Remaining quota';
+      const title = zh ? '订阅额度' : 'Subscription quota';
       const unavailable = zh ? '暂无额度信息' : 'Quota unavailable';
       panel.setAttribute('aria-label', title);
       const heading = document.createElement('strong');
@@ -296,13 +315,23 @@ function mountSidebar(css, version) {
         if (!group.buckets?.length) continue;
         const isGemini = /^gemini(?: models)?$/i.test(group.displayName?.trim() ?? '');
         const section = document.createElement('section');
-        const groupLabels = {'Gemini Models':'Gemini 模型', 'Claude and GPT models':'Claude 和 GPT 模型'};
-        const groupName = (zh && groupLabels[group.displayName]) || group.displayName || (zh ? '模型额度' : 'Model quota');
+        const isClaude = /^claude and gpt models$/i.test(group.displayName?.trim() ?? '');
+        const groupName = (zh && isGemini && 'Gemini 模型') || (zh && isClaude && 'Claude 和 GPT 模型') ||
+          group.displayName || (zh ? '模型额度' : 'Model quota');
         const groupTitle = document.createElement('h3');
         groupTitle.textContent = groupName;
+        if (isGemini || isClaude) {
+          const icon = document.createElement('span');
+          icon.className = isGemini ? 'agy-quota-gemini' : 'agy-quota-claude';
+          icon.setAttribute('aria-hidden', 'true');
+          icon.textContent = isGemini ? '✦' : '✺';
+          groupTitle.prepend(icon);
+        }
         section.append(groupTitle);
-        for (const bucket of group.buckets) {
-          const windowName = {weekly:zh ? '每周' : 'Weekly', '5h':zh ? '5 小时' : '5 hours'}[bucket.window] ||
+        const order = {'5h': 0, weekly: 1};
+        const buckets = [...group.buckets].sort((a, b) => (order[a.window] ?? 2) - (order[b.window] ?? 2));
+        for (const bucket of buckets) {
+          const windowName = {weekly:zh ? '本周' : 'This week', '5h':zh ? '5 小时' : '5 hours'}[bucket.window] ||
             bucket.displayName || bucket.window || title;
           const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
@@ -311,16 +340,32 @@ function mountSidebar(css, version) {
           const row = document.createElement('div');
           row.className = 'agy-quota-row';
           row.dataset.window = bucket.window;
-          const label = document.createElement('span'), amount = document.createElement('b');
+          const label = document.createElement('span'), amount = document.createElement('span');
           label.textContent = windowName;
-          amount.textContent = valid ? percent + '%' : bucket.disabled ? (zh ? '未启用' : 'Disabled') : '—';
           row.append(label, amount);
-          const ms = Number(bucket.resetTime?.seconds) * 1000;
-          if (Number.isFinite(ms) && ms > 0) {
-            const reset = document.createElement('small');
-            const date = new Intl.DateTimeFormat(zh ? 'zh-CN' : 'en', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}).format(ms);
-            reset.textContent = zh ? date + ' 重置' : 'Resets ' + date;
-            row.append(reset);
+          if (valid) {
+            const remaining = zh ? '剩余 ' + percent + '%' : percent + '% left';
+            let detail = '';
+            const ms = Number(bucket.resetTime?.seconds) * 1000;
+            if (fraction === 1) detail = zh ? '可用' : 'available';
+            else if (Number.isFinite(ms) && ms > 0) {
+              const weekly = bucket.window === 'weekly';
+              let time = new Intl.DateTimeFormat(zh ? 'zh-CN' : 'en', {
+                weekday: weekly && !zh ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+              }).format(ms);
+              if (weekly && zh) time = new Intl.DateTimeFormat('zh-CN', {weekday: 'short'}).format(ms) + ' ' + time;
+              detail = zh ? time + ' 重置' : 'resets ' + time;
+              amount.title = new Date(ms).toLocaleString(zh ? 'zh-CN' : 'en');
+            }
+            amount.textContent = detail ? remaining + ' · ' + detail : remaining;
+            const bar = document.createElement('progress');
+            bar.max = 1;
+            bar.value = fraction;
+            bar.setAttribute('aria-label', groupName + ' · ' + windowName);
+            bar.setAttribute('aria-valuetext', remaining);
+            row.append(bar);
+          } else {
+            amount.textContent = bucket.disabled ? (zh ? '未启用' : 'Disabled') : unavailable;
           }
           section.append(row);
         }
@@ -376,7 +421,7 @@ function mountSidebar(css, version) {
     const language = new MutationObserver(render);
     language.observe(root, {attributes:true, attributeFilter:['lang']});
     document.addEventListener('visibilitychange', passiveRefresh);
-    const interval = setInterval(passiveRefresh, 300000);
+    const interval = setInterval(passiveRefresh, 10 * 60 * 1000);
     refresh(); render();
     return () => {
       generation++; clearInterval(interval); unsubscribe?.(); language.disconnect();
@@ -385,76 +430,268 @@ function mountSidebar(css, version) {
     };
   }
 
-  const removeContextMeters = installContextMeters();
+  function createContextCard() {
+    const panel = document.createElement('section');
+    panel.className = 'agy-context-card';
+    panel.popover = 'auto';
+    panel.id = 'agy-context-' + crypto.randomUUID();
+    panel.setAttribute('role', 'dialog');
+    document.body.append(panel);
+    const heading = document.createElement('h3');
+    panel.append(heading);
+    function detail(parent = panel, className = 'agy-usage-detail') {
+      const row = document.createElement('div');
+      row.className = className;
+      row.innerHTML = '<span></span><span></span>';
+      parent.append(row);
+      return (name, value) => {
+        row.firstChild.textContent = name;
+        row.lastChild.textContent = value;
+      };
+    }
+
+    function metric() {
+      const row = document.createElement('div');
+      row.className = 'agy-usage-metric';
+      row.innerHTML = '<div><span></span><strong></strong></div><progress max="100" value="0"></progress>';
+      const [label, amount] = row.firstChild.children;
+      const bar = row.lastChild;
+      panel.append(row);
+      return (name, ratio, zh, prefix = '') => {
+        const value = ratio === null ? null : Math.max(0, Math.min(100, ratio * 100));
+        let text = zh ? '暂无数据' : 'No data';
+        if (value !== null) text = prefix + value.toLocaleString(zh ? 'zh-CN' : 'en', {maximumFractionDigits: 1}) + '%';
+        if (label.textContent !== name) label.textContent = name;
+        if (amount.textContent !== text) amount.textContent = text;
+        if (bar.value !== (value ?? 0)) bar.value = value ?? 0;
+        bar.setAttribute('aria-label', name);
+        bar.setAttribute('aria-valuetext', text);
+        bar.setAttribute('aria-hidden', String(value === null));
+      };
+    }
+    const context = metric();
+    const breakdown = document.createElement('details');
+    breakdown.className = 'agy-context-breakdown';
+    breakdown.innerHTML = '<summary><span></span><span></span></summary><table><thead><tr><th scope="col"></th><th scope="col"></th><th scope="col"></th></tr></thead><tbody></tbody></table>';
+    panel.append(breakdown);
+    const [summary, table] = breakdown.children;
+    const [detailsLabel, actionLabel] = summary.children;
+    const groupLabels = new Map([
+      ['System Prompt', '系统提示词'], ['Subagents', '子代理'], ['Skills', '技能'],
+      ['Plugins', '插件'], ['Rules', '规则'], ['Tools', '工具'], ['Chat Messages', '聊天消息']
+    ]);
+    const compact = new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 1});
+    const modelRow = detail(), cache = detail(panel, 'agy-usage-detail agy-cache-rate');
+    const answerSection = document.createElement('section');
+    answerSection.className = 'agy-last-answer';
+    const answerTitle = document.createElement('h4');
+    answerSection.append(answerTitle);
+    panel.append(answerSection);
+    const outputRow = detail(answerSection), speedRow = detail(answerSection), firstTokenRow = detail(answerSection);
+    const answerCache = detail(answerSection, 'agy-usage-detail agy-cache-rate');
+    let id, usage, counts, modelName, answerTokens, answerStep;
+    const visible = () => !document.hidden && root.dataset.agyOverviewUsage !== 'off' && panel.matches(':popover-open');
+    let painted;
+    function paint() {
+      const groups = (usage?.tokenGroups ?? []).filter(g => g?.name && Number.isSafeInteger(g.numTokens) && g.numTokens >= 0);
+      const answer = counts?.answer?.step === answerStep ? counts?.answer : null;
+      const key = JSON.stringify([root.lang, usage?.estimatedTokensUsed, usage?.maxContextTokens,
+        counts?.read, counts?.total, counts === undefined, modelName, answerTokens, answer, breakdown.open,
+        groups.map(g => [g.name, g.numTokens])]);
+      if (key === painted) return;
+      painted = key;
+      const zh = root.lang.startsWith('zh');
+      const name = zh ? '本次会话' : 'This session';
+      heading.textContent = name;
+      panel.setAttribute('aria-label', name);
+      const prefix = usage ? compact.format(usage.estimatedTokensUsed) + ' / ' + compact.format(usage.maxContextTokens) + ' · ' : '';
+      context(zh ? '上下文' : 'Context', usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, zh, prefix);
+      breakdown.hidden = !groups.length;
+      detailsLabel.textContent = zh ? '明细' : 'Details';
+      actionLabel.textContent = breakdown.open ? (zh ? '收起' : 'Collapse') : (zh ? '展开' : 'Expand');
+      if (breakdown.open) {
+        const headers = table.tHead.rows[0].cells;
+        headers[0].textContent = zh ? '类别' : 'Category';
+        headers[1].textContent = zh ? '用量' : 'Usage';
+        headers[2].textContent = zh ? '占已用' : '% of used';
+        const locale = zh ? 'zh-CN' : 'en';
+        const body = table.tBodies[0];
+        body.replaceChildren();
+        groups.sort((a, b) => b.numTokens - a.numTokens);
+        for (const group of groups) {
+          const row = body.insertRow();
+          row.insertCell().textContent = (zh && groupLabels.get(group.name)) || group.name;
+          const thousands = group.numTokens / 1000;
+          row.insertCell().textContent = thousands.toLocaleString(locale, {maximumFractionDigits: thousands < 1 ? 3 : 1}) + 'K';
+          row.insertCell().textContent = usage.estimatedTokensUsed > 0
+            ? (group.numTokens / usage.estimatedTokensUsed).toLocaleString(locale, {style: 'percent', maximumFractionDigits: 1}) : '—';
+        }
+      }
+      modelRow(zh ? '模型' : 'Model', modelName || '—');
+      const cacheLabel = zh ? '缓存命中率' : 'Cache hit rate';
+      const cachePercent = stats => stats?.total > 0
+        ? (stats.read / stats.total).toLocaleString(zh ? 'zh-CN' : 'en', {style: 'percent', maximumFractionDigits: 1})
+        : '—';
+      cache(cacheLabel, cachePercent(counts));
+      answerTitle.textContent = zh ? '上次回答' : 'Last answer';
+      outputRow(zh ? '正文用量' : 'Response tokens', answerTokens == null ? '—' : answerTokens.toLocaleString(zh ? 'zh-CN' : 'en') + ' tok');
+      speedRow(zh ? '生成速率' : 'Generation speed', answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
+      firstTokenRow(zh ? '首 Token 耗时' : 'Time to first token', answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
+      answerCache(cacheLabel, cachePercent(answer));
+    }
+    breakdown.addEventListener('toggle', paint);
+    return {
+      panel,
+      usageRequest: () => visible() ? {id, answerStep} : null,
+      update(nextId, nextUsage, nextModel, nextAnswer, nextStep) {
+        if (nextId !== id) {
+          counts = undefined;
+          breakdown.open = false;
+        }
+        id = nextId;
+        usage = nextUsage;
+        modelName = nextModel;
+        answerTokens = nextAnswer;
+        answerStep = nextStep;
+        paint();
+      },
+      receive(conversation, result) {
+        if (id !== conversation || !visible()) return;
+        counts = result;
+        paint();
+      },
+      remove() { panel.remove(); }
+    };
+  }
+
+  const usageUI = installContextMeters();
   function installContextMeters() {
     const meters = new Map();
+    const composerActivity = new Map();
     const modelSelector = '[data-testid="agent-input-box"] .agy-composer-footer [data-testid="model-selector-trigger"]';
+    function watchComposer(frame, agent, id) {
+      const update = () => {
+        const state = agent.getState();
+        // Native CascadeRunStatus values: RUNNING = 2, BUSY = 4.
+        const running = state?.conversationId === id && (state.status === 2 || state.status === 4);
+        frame.toggleAttribute('data-agy-processing', running);
+      };
+      const listener = agent.onDidChange(update);
+      update();
+      return {agent, id, remove() {
+        listener.dispose();
+        frame.removeAttribute('data-agy-processing');
+      }};
+    }
     function createMeter(model) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'agy-context-meter';
       button.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="5" opacity=".16"/><circle cx="6" cy="6" r="5" pathLength="100" stroke-dasharray="100" stroke-linecap="round" transform="rotate(-90 6 6)"/></svg>';
       const arc = button.querySelector('circle:last-child');
-      const tip = document.createElement('div');
-      tip.className = 'agy-context-tip';
-      tip.popover = 'manual';
-      tip.id = 'agy-context-' + crypto.randomUUID();
-      tip.setAttribute('role', 'tooltip');
-      tip.innerHTML = '<span></span><strong></strong><span></span>';
-      const [heading, status, counts] = tip.children;
-      button.setAttribute('aria-describedby', tip.id);
-      const show = () => { if (!tip.matches(':popover-open')) tip.showPopover({source:button}); };
-      const hide = () => { if (tip.matches(':popover-open')) tip.hidePopover(); };
+      const card = createContextCard();
+      const tip = card.panel;
+      button.setAttribute('aria-controls', tip.id);
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-expanded', 'false');
+      let closeTimer;
+      const cancelClose = () => clearTimeout(closeTimer);
+      const scheduleClose = () => {
+        cancelClose();
+        closeTimer = setTimeout(() => {
+          if (!button.matches(':hover, :focus') && !tip.matches(':hover, :focus-within') && tip.matches(':popover-open')) tip.hidePopover();
+        }, 180);
+      };
+      function show() {
+        cancelClose();
+        if (root.dataset.agyOverviewUsage === 'off' || tip.matches(':popover-open')) return;
+        tip.showPopover({source:button});
+        refresh();
+      }
       button.addEventListener('pointerenter', show);
-      button.addEventListener('pointerleave', () => { if (document.activeElement !== button) hide(); });
+      button.addEventListener('pointerleave', scheduleClose);
       button.addEventListener('focus', show);
-      button.addEventListener('blur', hide);
-      button.addEventListener('click', show);
-      button.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
+      button.addEventListener('blur', scheduleClose);
+      button.addEventListener('click', event => {
+        show();
+        if (!event.detail && tip.matches(':popover-open')) tip.querySelector('summary')?.focus();
+      });
+      tip.addEventListener('pointerenter', cancelClose);
+      tip.addEventListener('pointerleave', scheduleClose);
+      tip.addEventListener('focusout', scheduleClose);
+      tip.addEventListener('toggle', () => button.setAttribute('aria-expanded', String(tip.matches(':popover-open'))));
       (model.closest('.no-focus-agent-input') || model).before(button);
-      document.body.append(tip);
       let last;
       return {
+        card,
         update(used, total) {
-          const key = [root.lang, used, total].join('/');
+          const enabled = root.dataset.agyOverviewUsage !== 'off';
+          if (!enabled && tip.matches(':popover-open')) tip.hidePopover();
+          const key = [root.lang, used, total, enabled].join('/');
           if (last === key) return;
           last = key;
           const zh = root.lang.startsWith('zh');
           const locale = zh ? 'zh-CN' : 'en';
           const percent = Math.min(100, used / total * 100);
           const label = percent.toLocaleString(locale, {maximumFractionDigits:1}) + '%';
-          heading.textContent = zh ? '上下文窗口' : 'Context window';
-          status.textContent = zh ? '已用约 ' + label : 'About ' + label + ' used';
-          counts.textContent = used.toLocaleString(locale) + ' / ' + total.toLocaleString(locale) + ' tokens';
-          button.setAttribute('aria-label', heading.textContent + ' · ' + status.textContent);
+          button.setAttribute('aria-label', (zh ? '上下文使用情况 · ' : 'Context usage · ') + label);
+          button.title = enabled ? '' : used.toLocaleString(locale) + ' / ' + total.toLocaleString(locale) + ' · ' + label;
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';
         },
-        remove() { button.remove(); tip.remove(); }
+        remove() { cancelClose(); button.remove(); card.remove(); }
       };
     }
 
     function refresh() {
       const visible = new Set();
+      const frames = new Set();
       if (!document.hidden) for (const model of document.querySelectorAll(modelSelector)) {
         const id = model.closest('[data-cascade-id]')?.dataset.cascadeId;
         if (!id) continue;
         // Read the same already-mounted agent state that the conversation receives as it streams.
-        let state;
+        let agent;
         for (let fiber = model[fiberKey]; fiber; fiber = fiber.return) {
           const registry = fiber.memoizedProps?.value;
           if (registry?.getAgentStates && registry.peek) {
-            state = registry.peek(id)?.getState();
+            agent = registry.peek(id);
             break;
           }
         }
-        if (state?.conversationId !== id) continue;
-        const usage = state.contextWindowUsage;
-        if (!Number.isSafeInteger(usage?.estimatedTokensUsed) || usage.estimatedTokensUsed < 0 ||
-            !Number.isSafeInteger(usage.maxContextTokens) || usage.maxContextTokens <= 0) continue;
+        const frame = model.closest('.surface-composer');
+        if (frame && agent?.onDidChange) {
+          frames.add(frame);
+          const previous = composerActivity.get(frame);
+          if (previous?.agent !== agent || previous.id !== id) {
+            previous?.remove();
+            composerActivity.set(frame, watchComposer(frame, agent, id));
+          }
+        }
+        const state = agent?.getState();
+        const usage = state?.conversationId === id ? state.contextWindowUsage : null;
+        const valid = Number.isSafeInteger(usage?.estimatedTokensUsed) && usage.estimatedTokensUsed >= 0 &&
+          Number.isSafeInteger(usage.maxContextTokens) && usage.maxContextTokens > 0;
+        if (!valid || root.dataset.agyContextUsage === 'off') continue;
         visible.add(model);
         if (!meters.has(model)) meters.set(model, createMeter(model));
-        meters.get(model).update(usage.estimatedTokensUsed, usage.maxContextTokens);
+        const meter = meters.get(model);
+        meter.update(usage.estimatedTokensUsed, usage.maxContextTokens);
+        if (meter.card.panel.matches(':popover-open')) {
+          const trajectory = state?.conversationId === id ? state.trajectorySlice : null;
+          const steps = trajectory?.stepsInSlice;
+          const index = steps?.findLastIndex(step =>
+            step?.step?.case === 'plannerResponse' && step.step.value?.response && step.metadata?.completedAt) ?? -1;
+          const output = steps?.[index]?.metadata?.modelUsage?.responseOutputTokens;
+          const start = trajectory?.stepsSlice?.startIndex ?? 0;
+          const offset = start >= 0 ? start : Math.max(0, trajectory.totalStepsLength + start);
+          const tokens = Number(output);
+          meter.card.update(id, usage, model.innerText.trim(),
+            Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null, index >= 0 ? offset + index : null);
+        }
+      }
+      for (const [frame, watcher] of composerActivity) if (!frames.has(frame)) {
+        watcher.remove();
+        composerActivity.delete(frame);
       }
       for (const [model, meter] of meters) if (!visible.has(model)) {
         meter.remove();
@@ -463,11 +700,27 @@ function mountSidebar(css, version) {
     }
     refresh();
     const timer = setInterval(refresh, 1000);
+    const preferenceObserver = new MutationObserver(refresh);
+    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-overview-usage']});
     document.addEventListener('visibilitychange', refresh);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      for (const meter of meters.values()) meter.remove();
+    return {
+      usageRequest() {
+        for (const {card} of meters.values()) {
+          const request = card.usageRequest();
+          if (request) return request;
+        }
+        return null;
+      },
+      receive(id, result) {
+        for (const {card} of meters.values()) card.receive(id, result);
+      },
+      remove() {
+        clearInterval(timer);
+        preferenceObserver.disconnect();
+        document.removeEventListener('visibilitychange', refresh);
+        for (const meter of meters.values()) meter.remove();
+        for (const watcher of composerActivity.values()) watcher.remove();
+      }
     };
   }
 
@@ -496,11 +749,28 @@ function mountSidebar(css, version) {
   }
   syncLocation();
   window.navigation?.addEventListener('currententrychange', syncLocation);
+  const railSelector = '[data-testid="conversation-navigator"]';
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function wantsAudio() {
+    return root.hasAttribute('data-agy-audio-visualizer') && !document.hidden && !reducedMotion.matches &&
+      Array.from(document.querySelectorAll(railSelector)).some(rail => rail.getClientRects().length && rail.querySelector('li > button'));
+  }
+  function audioFrame(bands) {
+    const peak = bands ? Math.max(...bands) : 0;
+    for (const rail of document.querySelectorAll(railSelector)) {
+      for (let i = 0; i < 8; i++) {
+        const property = '--agy-audio-' + i;
+        if (!peak) rail.style.removeProperty(property);
+        else rail.style.setProperty(property, ((bands[i] * .82 + peak * .18) * .18).toFixed(1) + 'px');
+      }
+    }
+  }
   globalThis.__agyPureSidebar = {
-    nav, version,
+    nav, version, wantsAudio, audioFrame, usageRequest: usageUI.usageRequest, setCacheUsage: usageUI.receive,
     remove() {
       observer.disconnect();
       for (const event of titleEvents) nav.removeEventListener(event, queueTitle);
+      audioFrame(null);
       titleMotion.removeEventListener('change', queueTitle);
       titleChanges.disconnect();
       titleSize.disconnect();
@@ -511,8 +781,9 @@ function mountSidebar(css, version) {
       clearProjectMotion();
       window.navigation?.removeEventListener('currententrychange', syncLocation);
       removeAccountMenu?.();
-      removeQuota();
-      removeContextMeters();
+      quotaPreferenceObserver.disconnect();
+      removeQuota?.();
+      usageUI.remove();
       home.remove();
       projectStyle.remove();
       style.remove();

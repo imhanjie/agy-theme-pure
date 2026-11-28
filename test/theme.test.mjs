@@ -2,8 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
+import { normalizePreference, systemDefaultLocale } from '../preferences.mjs';
+import palettes from '../palettes.json' with {type: 'json'};
 import { patchWorkbenchScript, themeWorkbenchScript } from '../workbench-resource.mjs';
 import { escapeXml, isSupportedNodeVersion, renderLaunchAgentPlist } from '../install.mjs';
+
+test('first launch uses only the first macOS language, with English as the fallback', () => {
+  for (const language of ['zh', 'zh-Hans-CN', 'zh-Hant-TW', 'zh_HK', 'yue-Hant-HK']) {
+    assert.equal(systemDefaultLocale(`(\n  "${language}",\n  "en-US"\n)`), 'zh-CN');
+  }
+  for (const languages of ['(en, "zh-Hans")', '("fr-CA", "zh-Hant")', '(ja)', '()', '', null]) {
+    assert.equal(systemDefaultLocale(languages), 'en');
+  }
+});
+
+test('legacy preferences keep the language and use the current appearance defaults', () => {
+  assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
+    locale: 'en', palette: 'classic', smoothing: true, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true, audioVisualizer: false, time: 9
+  });
+  const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, audioVisualizer: false, time: 10};
+  assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true, showOverviewUsage: true});
+  assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true, showOverviewUsage: true});
+  assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false, showOverviewUsage: true});
+  assert.equal(normalizePreference({...classic, showOverviewUsage: false}).showOverviewUsage, false);
+  assert.equal(normalizePreference({...classic, showOverviewUsage: 'false'}), null);
+  assert.equal(normalizePreference({...classic, showGeminiQuota: 'false'}), null);
+  assert.equal(normalizePreference({...classic, showContextUsage: 'false'}), null);
+  assert.equal(normalizePreference({...classic, smoothing: 'false'}), null);
+  assert.equal(normalizePreference({...classic, palette: 'unknown'}), null);
+  assert.equal(normalizePreference({...classic, palette: 'sage'}).palette, 'sage');
+});
 
 test('zh-CN.json is valid JSON with expected top-level sections', async () => {
   const raw = await readFile(new URL('../zh-CN.json', import.meta.url), 'utf8');
@@ -39,7 +67,7 @@ test('patchWorkbenchScript patches dark preset and native menu serializer once',
   const result = patchWorkbenchScript(sample);
   assert.equal(result.darkPresetPatched, true);
   assert.equal(result.menuPatched, true);
-  assert.match(result.body, /background:"#181818"/);
+  assert.match(result.body, /get background\(\)/);
   assert.match(result.body, /__agyPureLanguage\?\.menuLabel\(d\.id,d\.label\)\?\?d\.label/);
   assert.equal(themeWorkbenchScript(sample), result.body);
 });
@@ -82,23 +110,41 @@ test('renderLaunchAgentPlist escapes XML characters safely', () => {
   assert.match(plist, /<string>\/tmp\/log&lt;1&gt;\.txt<\/string>/);
 });
 
-test('2.36.0 keeps the dark picker and applied background in sync', () => {
+test('2.36.0 keeps the light and dark pickers and applied backgrounds in sync', () => {
   const seed = 'Czc={background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"}';
   const apply = 'p=E0[l].includes(G0[l]??"")?iAc(b,l):b??{};zAc(h,k,r,p);';
-  const bundle = `const ${seed}; let p; ${apply} return Czc.background;`;
-  const patched = patchWorkbenchScript(bundle);
+  const lightSeed = 'Bzc={background:"#FFFFFF",foreground:"#0A0A0C",primary:"#2F75C3"}';
+  const bundle = `const ${lightSeed},${seed}; let p; ${apply} return l === 'dark' ? Czc.background : Bzc.background;`;
+  const patched = patchWorkbenchScript(bundle, 'claude');
   assert.equal(patched.darkPresetPatched, true);
   const render = new Function('E0', 'G0', 'l', 'b', 'iAc', 'zAc', 'h', 'k', 'r', patched.body);
   for (const [mode, selected, custom, expected] of [
-    ['dark', 'default', {}, '#181818'],
+    ['dark', 'default', {}, '#0b0b0b'],
     ['dark', 'default', { background: '#456789' }, '#456789'],
-    ['light', 'default', {}, undefined],
+    ['light', 'default', {}, '#f9f9f7'],
+    ['light', 'default', { background: '#345678' }, '#345678'],
+    ['light', 'custom', {}, undefined],
     ['dark', 'custom', {}, undefined]
   ]) {
     let applied;
     const picker = render({ [mode]: ['default'] }, { [mode]: selected }, mode, custom,
       value => value, (_host, _key, _variant, values) => { applied = values; });
-    assert.equal(picker, '#181818');
+    assert.equal(picker, mode === 'dark' ? '#0b0b0b' : '#f9f9f7');
+    assert.equal(applied.background, expected);
+  }
+  const classicBundle = patchWorkbenchScript(bundle).body;
+  const classicRender = new Function('globalThis', 'E0', 'G0', 'l', 'b', 'iAc', 'zAc', 'h', 'k', 'r', classicBundle);
+  for (const [runtime, mode, expected] of [
+    [{}, 'dark', '#181818'],
+    [{}, 'light', '#ffffff'],
+    [{__agyPureLanguage: {paletteCanvas: palettes.claude.colors.canvas}}, 'light', '#f9f9f7'],
+    [{__agyPureLanguage: {paletteCanvas: palettes.sage.colors.canvas}}, 'light', '#f3f8f1'],
+    [{__agyPureLanguage: {paletteCanvas: palettes.sage.colors.canvas}}, 'dark', '#142019']
+  ]) {
+    let applied;
+    const picker = classicRender(runtime, {[mode]: ['default']}, {[mode]: 'default'}, mode, {},
+      value => value, (_host, _key, _variant, values) => { applied = values; });
+    assert.equal(picker, expected);
     assert.equal(applied.background, expected);
   }
   for (const ambiguous of [bundle + apply, bundle + seed, seed, apply]) {

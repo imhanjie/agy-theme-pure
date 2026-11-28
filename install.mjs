@@ -8,14 +8,17 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
+import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
+
 export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0'];
 export const VERIFIED_APP_VERSION = VERIFIED_APP_VERSIONS.at(-1);
 export const SERVICE_LABEL = 'com.agy-theme-pure.agent';
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
 const themeEntry = join(projectDir, 'theme.mjs');
-const preferenceDir = join(homedir(), 'Library', 'Application Support', 'agy-theme-pure');
-const preferenceFile = join(preferenceDir, 'language.json');
+const preferenceDir = installRoot;
+const preferenceFile = preferencesPath;
 const pidFile = join(preferenceDir, 'runner.pid');
 const launchAgentsDir = join(homedir(), 'Library', 'LaunchAgents');
 const plistPath = join(launchAgentsDir, `${SERVICE_LABEL}.plist`);
@@ -44,11 +47,11 @@ export function escapeXml(value) {
 export function renderLaunchAgentPlist({
   label = SERVICE_LABEL,
   nodePath = process.execPath,
-  scriptPath = themeEntry,
-  workingDirectory = projectDir,
+  scriptPath = join(appDir, 'theme.mjs'),
+  workingDirectory = appDir,
   logPath = logFile
 } = {}) {
-  const args = [nodePath, scriptPath, '--no-launch', '--no-watch', '--ask-reopen']
+  const args = [nodePath, scriptPath, '--managed', '--no-launch', '--no-watch', '--ask-reopen']
     .map(item => `    <string>${escapeXml(item)}</string>`)
     .join('\n');
   return [
@@ -97,9 +100,9 @@ function isProcessAlive(pid) {
   }
 }
 
-async function readActivePid() {
+async function readActivePid(file = pidFile) {
   try {
-    const pid = Number((await readFile(pidFile, 'utf8')).trim());
+    const pid = Number((await readFile(file, 'utf8')).trim());
     return isProcessAlive(pid) ? pid : null;
   } catch {
     return null;
@@ -192,11 +195,13 @@ async function cmdInstall(flags) {
   ensureMacAndNode();
   ensureDependencies();
   const domain = guiDomain();
-  const existingPid = await readActivePid();
+  const existingPid = await readActivePid() || await readActivePid(join(legacyDir, 'runner.pid'));
   if (existingPid && !isLaunchAgentLoaded()) {
     throw Error(`检测到前台实例正在运行（PID ${existingPid}），请先按 Ctrl+C 停止前台进程后再安装后台服务。`);
   }
 
+  await migratePreferences();
+  await installFromSource(projectDir);
   await mkdir(launchAgentsDir, { recursive: true });
   await mkdir(dirname(logFile), { recursive: true });
   await writeFile(plistPath, renderLaunchAgentPlist(), { mode: 0o644 });
@@ -242,12 +247,15 @@ async function cmdUninstall(flags) {
     console.log('未检测到已安装的后台服务。');
   }
 
+  await rm(appDir, {recursive: true, force: true});
   if (flags.has('--purge')) {
-    await rm(preferenceDir, { recursive: true, force: true });
+    await rm(preferencesPath, {force: true});
+    await rm(join(legacyDir, 'language.json'), {force: true});
+    await rm(join(installRoot, 'reopen-prompt.json'), {force: true});
     await rm(logFile, { force: true });
     console.log(`已清理配置目录与日志：${preferenceDir}`);
   } else {
-    console.log(`已保留界面语言偏好（${preferenceFile}），如需一并清理请运行：node install.mjs uninstall --purge`);
+    console.log(`已保留插件偏好（${preferenceFile}），如需一并清理请运行：node install.mjs uninstall --purge`);
   }
 }
 
@@ -280,11 +288,11 @@ async function cmdStatus() {
   const loaded = isLaunchAgentLoaded();
   const pid = await readActivePid();
   const debug = await probeDebugPages();
-  let locale = 'zh-CN（默认）';
+  let locale;
   try {
-    const saved = JSON.parse(await readFile(preferenceFile, 'utf8'));
-    if (saved?.locale) locale = saved.locale;
+    locale = normalizePreference(JSON.parse(await readFile(preferenceFile, 'utf8')))?.locale;
   } catch { /* default */ }
+  locale ??= systemDefaultLocale() + '（系统默认）';
 
   console.log(`后台服务文件：${plistInstalled ? `已安装 (${plistPath})` : '未安装'}`);
   console.log(`后台服务状态：${loaded ? '运行中' : '未运行'}`);
@@ -313,7 +321,7 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'sidebar.js', 'language.js', 'zh-CN.json'];
+  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'zh-CN.json'];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {
@@ -355,16 +363,16 @@ async function cmdDoctor() {
   if (fileExists(preferenceFile)) {
     try {
       const saved = JSON.parse(await readFile(preferenceFile, 'utf8'));
-      ok(`语言偏好文件正常（${saved.locale}）`);
+      ok(`插件偏好文件正常（${saved.locale}）`);
     } catch (error) {
       if (error.code === 'EPERM' || error.code === 'EACCES') {
-        warn(`无权限读取语言偏好文件：${preferenceFile}（${error.code}）`);
+        warn(`无权限读取插件偏好文件：${preferenceFile}（${error.code}）`);
       } else {
-        warn(`语言偏好文件损坏：${preferenceFile}`);
+        warn(`插件偏好文件损坏：${preferenceFile}`);
       }
     }
   } else {
-    ok('语言偏好文件尚未生成（首次切换语言时自动创建，默认简体中文）');
+    ok('插件偏好文件尚未生成（首次更改插件设置时自动创建）');
   }
 
   if (hasError) process.exitCode = 1;
@@ -378,7 +386,7 @@ function printHelp() {
     '',
     '命令：',
     '  install [--launch]   安装并启动 macOS 后台监听服务（LaunchAgent），可选立即打开应用',
-    '  uninstall [--purge]  停止并移除后台监听服务（加 --purge 一并清理语言偏好和日志）',
+    '  uninstall [--purge]  停止并移除后台监听服务（加 --purge 一并清理插件偏好和日志）',
     '  launch               以调试模式启动 Antigravity（配合后台服务使用）',
     '  start                前台运行并监听文件热更新（等同 npm start，按 Ctrl+C 还原）',
     '  status               查看后台服务、进程与工作台连接状态',
@@ -391,8 +399,8 @@ async function main() {
   const [command = 'help', ...rest] = process.argv.slice(2);
   const flags = new Set(rest);
   switch (command) {
-    case 'install': await cmdInstall(flags); break;
-    case 'uninstall': await cmdUninstall(flags); break;
+    case 'install': await withInstallLock(() => cmdInstall(flags)); break;
+    case 'uninstall': await withInstallLock(() => cmdUninstall(flags)); break;
     case 'launch': await cmdLaunch(); break;
     case 'start': cmdStart(rest); break;
     case 'status': await cmdStatus(); break;

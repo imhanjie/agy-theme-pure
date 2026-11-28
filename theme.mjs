@@ -8,6 +8,13 @@ import { spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import WebSocket from 'ws';
+import {fileURLToPath} from 'node:url';
+import {appDir, installRoot, migratePreferences, preferencesPath} from './deployment.mjs';
+import {applyRelease, checkRelease} from './updater.mjs';
+import {createSessionUsageReader} from './session-usage.mjs';
+import {createAudioMeter} from './audio-meter.mjs';
+import { normalizePreference, systemDefaultLocale } from './preferences.mjs';
+import initialPalettes from './palettes.json' with {type: 'json'};
 import { themeWorkbenchResource } from './workbench-resource.mjs';
 import { createReopenGuard } from './reopen.mjs';
 
@@ -30,7 +37,43 @@ const watchFiles = !args.has('--no-watch');
 const profile = join(homedir(), 'Library', 'Application Support', 'Antigravity');
 const portFile = join(profile, 'DevToolsActivePort');
 const sessions = new Map();
+const readSessionUsage = createSessionUsageReader();
 let stopping = false;
+let latestBands = null;
+const audioMeter = createAudioMeter(bands => {
+  latestBands = bands;
+  for (const session of sessions.values()) if (session.audioWanted) session.sendAudio(bands);
+});
+const managed = args.has('--managed') && fileURLToPath(import.meta.url) === join(appDir, 'theme.mjs');
+let updateState = {status: 'idle', revision: 0, managed};
+let candidate;
+function setUpdate(status, fields = {}) {
+  updateState = {status, revision: updateState.revision + 1, managed, ...fields};
+}
+
+async function handleUpdate(action) {
+  if (['checking', 'installing', 'restarting'].includes(updateState.status) || stopping) return;
+  try {
+    if (action === 'check') {
+      candidate = undefined;
+      setUpdate('checking');
+      const {pluginVersion} = await readAssets();
+      const result = await checkRelease(pluginVersion);
+      candidate = result.status === 'available' ? result : undefined;
+      setUpdate(result.status, {version: result.version, notes: result.notes});
+    } else if (managed && candidate && action === 'apply:' + candidate.version) {
+      const {version} = candidate;
+      setUpdate('installing', {version});
+      await applyRelease(installRoot, candidate);
+      setUpdate('restarting', {version});
+      // KeepAlive starts the updated entry point after this runner releases its lock.
+      stop();
+    }
+  } catch (error) {
+    candidate = undefined;
+    setUpdate('error', {detail: error.cause?.code || error.message});
+  }
+}
 
 async function pages() {
   const port = Number((await readFile(portFile, 'utf8')).split(/\r?\n/)[0]);
@@ -66,7 +109,7 @@ async function renderer(page) {
     const event = msg.params;
     if (msg.method === 'Fetch.requestPaused') {
       workbenchResourceSeen = true;
-      themeWorkbenchResource(command, event, workbenchResource, warning => console.warn(warning))
+      themeWorkbenchResource(command, event, workbenchResource, warning => console.warn(warning), preference.palette, palettes)
         .catch(error => report('工作台默认配色和菜单翻译加载失败：' + error.message));
     }
     if (msg.method === 'Runtime.executionContextCreated' && event.context.auxData?.isDefault &&
@@ -76,10 +119,14 @@ async function renderer(page) {
         (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext))
       mainContext = undefined;
     if (msg.method === 'Runtime.bindingCalled' && event.executionContextId === mainContext &&
-        event.name === '__agyPureSaveLanguage' && event.payload.length < 100) {
+        event.name === '__agyPureSaveLanguage' && event.payload.length < 256) {
       try {
-        remember(JSON.parse(event.payload)).catch(error => report('语言偏好暂未写入：' + error.message));
+        remember(JSON.parse(event.payload)).catch(error => report('插件偏好暂未写入：' + error.message));
       } catch { /* ignore non-preference payloads */ }
+    }
+    if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
+        event.name === '__agyPureUpdate' && typeof event.payload === 'string' && event.payload.length < 80) {
+      void handleUpdate(event.payload);
     }
     pending.get(msg.id)?.(msg.error ? Error(msg.error.message) : null, msg.result);
   });
@@ -111,29 +158,57 @@ async function renderer(page) {
     frameId = (await command('Page.getFrameTree', {})).frameTree.frame.id;
     await command('Runtime.enable', {});
     await command('Runtime.addBinding', {name: '__agyPureSaveLanguage'});
+    await command('Runtime.addBinding', {name: '__agyPureUpdate'});
   } catch (error) {
     close();
     throw error;
   }
-  return { socket, close, evaluate,
+  let sendingAudio = false;
+  let pendingBands;
+  async function sendAudio(bands) {
+    pendingBands = bands;
+    if (sendingAudio) return;
+    sendingAudio = true;
+    try {
+      while (pendingBands !== undefined && socket.readyState === WebSocket.OPEN) {
+        const frame = pendingBands;
+        pendingBands = undefined;
+        await evaluate(`globalThis.__agyPureSidebar?.audioFrame?.(${JSON.stringify(frame)})`);
+      }
+    } catch { /* the window may navigate or close between frames */ }
+    finally { sendingAudio = false; }
+  }
+  let readingUsage = false;
+  async function refreshUsage(request) {
+    if (!request?.id || readingUsage) return;
+    const {id, answerStep} = request;
+    readingUsage = true;
+    try {
+      const counts = await readSessionUsage(id, answerStep);
+      if (socket.readyState === WebSocket.OPEN)
+        await evaluate(`globalThis.__agyPureSidebar?.setCacheUsage?.(${JSON.stringify(id)}, ${JSON.stringify(counts)})`);
+    } catch { /* the card or its window may have closed during the read */ }
+    finally { readingUsage = false; }
+  }
+  return { socket, close, evaluate, sendAudio, refreshUsage, audioWanted: false,
     async reloadNewWindow() {
       if (!workbenchResourceSeen) await command('Page.reload', {ignoreCache:true});
     }
   };
 }
 
-const preferenceDir = join(homedir(), 'Library', 'Application Support', 'agy-theme-pure');
-const preferenceFile = join(preferenceDir, 'language.json');
+const preferenceDir = installRoot;
+const preferenceFile = preferencesPath;
+await migratePreferences();
 const pidFile = join(preferenceDir, 'runner.pid');
-const validPreference = value => value && ['zh-CN', 'en'].includes(value.locale) &&
-  Number.isSafeInteger(value.time) && value.time >= 0;
-let preference = {locale: 'zh-CN', time: 0};
+let palettes = initialPalettes;
+let preference;
 try {
-  const saved = JSON.parse(await readFile(preferenceFile, 'utf8'));
-  if (validPreference(saved)) preference = saved;
+  preference = normalizePreference(JSON.parse(await readFile(preferenceFile, 'utf8')));
 } catch (error) {
-  if (error.code !== 'ENOENT') console.warn('语言偏好读取失败，暂用简体中文。');
+  if (error.code !== 'ENOENT') console.warn('插件偏好读取失败，暂用默认设置。');
 }
+preference ??= normalizePreference({locale: systemDefaultLocale(), time: 0});
 
 function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -173,8 +248,8 @@ async function releaseLock() {
 // Serialize simultaneous selections and keep the last completed preference across launches.
 let saving = Promise.resolve();
 function remember(value) {
-  if (!validPreference(value) || value.time <= preference.time) return saving;
-  const saved = {locale: value.locale, time: value.time};
+  const saved = normalizePreference(value, palettes);
+  if (!saved || saved.time <= preference.time) return saving;
   const write = saving.then(async () => {
     if (saved.time <= preference.time) return;
     await mkdir(preferenceDir, {recursive: true});
@@ -188,22 +263,42 @@ function remember(value) {
 }
 
 let cachedAssets;
+function paletteStyles(themes) {
+  function rule(selector, colors) {
+    const declarations = Object.entries(colors).map(([name, value]) =>
+      `--agy-${name}: ${Array.isArray(value) ? 'light-dark(' + value.join(', ') + ')' : value};`);
+    return `${selector} { ${declarations.join(' ')} }`;
+  }
+  return Object.entries(themes).map(([id, theme]) => {
+    const root = `:root[data-agy-palette=${JSON.stringify(id)}]`;
+    const rules = [rule(root, theme.colors)];
+    if (theme.navigation) rules.push(rule(root + ' [data-testid="sidebar-split"] [role="navigation"]', theme.navigation));
+    if (theme.selectedConversation) rules.push(rule(root + ' .agy-sidebar-row[data-selected="true"]', theme.selectedConversation));
+    return rules.join('\n');
+  }).join('\n');
+}
+const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
-  const [css, sidebar, language, catalog] = await Promise.all(
-    ['sidebar.css', 'sidebar.js', 'language.js', 'zh-CN.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
-  const version = createHash('sha256').update(css).update(sidebar).update(language).update(catalog).digest('hex');
-  const assets = { css, sidebar, language, catalog: JSON.parse(catalog), version };
+  const [stylesheet, sidebar, language, settings, catalog, manifest, paletteSource] = await Promise.all(
+    ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'zh-CN.json', 'package.json', 'palettes.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const {version: pluginVersion} = JSON.parse(manifest);
+  palettes = JSON.parse(paletteSource);
+  const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
+  const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}';
+  const version = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(catalog)
+    .update(paletteSource).update(normalizePreference.toString()).update(pluginVersion).digest('hex');
+  const assets = { css, sidebar, language, settings, catalog: JSON.parse(catalog), version, pluginVersion, options };
   if (!watchFiles) cachedAssets = assets;
   return assets;
 }
 
 async function bundle() {
-  const { css, sidebar, language, catalog, version } = await readAssets();
+  const { css, sidebar, language, settings, catalog, version, pluginVersion, options } = await readAssets();
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
     (${sidebar})(${JSON.stringify(css)}, version);
-    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version);
+    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)});
     return version;})()`;
   return {version, source};
 }
@@ -262,26 +357,44 @@ try {
         const session = sessions.get(url);
         const state = await session.evaluate(`(()=>{
           const lang = globalThis.__agyPureLanguage, theme = globalThis.__agyPureSidebar;
-          return {version: lang?.version, preference: lang?.preference,
-            sidebarReady: theme?.nav.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
+          return {version: lang?.version, preference: lang?.preference, updateRevision: lang?.updateRevision,
+            wantsAudio: theme?.wantsAudio?.(), usageRequest: theme?.usageRequest?.(),
+            sidebarReady: theme?.nav?.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
         })()`);
         await remember(state.preference);
         if (state.version !== source.version || !state.sidebarReady) {
           if (!await session.evaluate(source.source)) continue;
-        } else if (state.preference?.time < preference.time) {
+        } else if (state.preference?.time < preference.time || (state.preference?.time === preference.time &&
+          ['locale', 'palette', 'smoothing', 'showContextUsage', 'showGeminiQuota', 'showOverviewUsage', 'audioVisualizer'].some(key => state.preference[key] !== preference[key]))) {
           await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
         }
+        if (state.updateRevision !== updateState.revision || state.version !== source.version || !state.sidebarReady) {
+          await session.evaluate(`globalThis.__agyPureLanguage?.setUpdateState(${JSON.stringify(updateState)})`);
+        }
+        const wantsAudio = Boolean(state.wantsAudio && preference.audioVisualizer);
+        if (session.audioWanted !== wantsAudio || state.version !== source.version) {
+          session.audioWanted = wantsAudio;
+          void session.sendAudio(wantsAudio ? latestBands : null);
+        }
+        if (session.audioStatus !== audioMeter.status || state.version !== source.version) {
+          session.audioStatus = audioMeter.status;
+          await session.evaluate(`globalThis.__agyPureLanguage?.setAudioStatus?.(${JSON.stringify(session.audioStatus)})`);
+        }
+        void session.refreshUsage(state.usageRequest);
         count++;
       }
+      audioMeter.sync(preference.audioVisualizer, [...sessions.values()].some(s => s.audioWanted));
       report(count
         ? `已加载工作台主题和语言设置（${count} 个窗口）${watchFiles ? '，正在监听文件变化。' : '。'}`
         : '等待 Antigravity 工作台打开…');
     } catch (error) {
+      audioMeter.sync(preference.audioVisualizer, false);
       report(`等待 Antigravity 的本机调试连接（${error.code ?? error.message}）。`);
     }
     if (!stopping) await delay(1000);
   }
 } finally {
+  audioMeter.sync(false, false);
   await Promise.allSettled([...sessions.values()].map(async session => {
     try { await session.evaluate('globalThis.__agyPureLanguage?.remove(); globalThis.__agyPureSidebar?.remove()'); }
     finally { session.close(); }

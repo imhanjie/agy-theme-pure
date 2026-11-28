@@ -1,5 +1,5 @@
 // Runs in the workbench renderer. Only owned UI strings are eligible for translation.
-function mountLanguage(dictionary, preference, version) {
+function mountLanguage(dictionary, preference, version, normalizePreference, createSettings, pluginVersion, palettes) {
   const previous = window.__agyPureLanguage;
   if (previous?.version === version) {
     previous.sync(preference);
@@ -19,14 +19,12 @@ function mountLanguage(dictionary, preference, version) {
   const feedbackConfirmation = lookup(dictionary.feedbackConfirmation);
   const settings = lookup(dictionary.settings);
   const original = new WeakMap();
-  const controls = new Set();
   let pref = preference;
   let current = '';
 
-  const valid = v => v && ['en', 'zh-CN'].includes(v.locale) && Number.isSafeInteger(v.time) && v.time >= 0;
   try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (valid(saved) && saved.time > pref.time) pref = saved;
+    const saved = normalizePreference(JSON.parse(localStorage.getItem(key)), palettes);
+    if (saved && saved.time > pref.time) pref = saved;
   } catch { /* local storage can be unavailable in temporary windows */ }
 
   const settingPage = '.settings-modal-container';
@@ -34,7 +32,7 @@ function mountLanguage(dictionary, preference, version) {
   const archiveText = lookup(dictionary.archiveNotification);
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
-    '[data-agy-language-row]', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
+    '[data-agy-plugin-settings]', '.agy-context-card', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', '[data-testid=terminal-surface]',
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
@@ -715,41 +713,22 @@ function mountLanguage(dictionary, preference, version) {
     }
   }
 
-  function labelControl(row) {
-    const zh = current === 'zh-CN';
-    row.querySelector('label').textContent = zh ? '界面语言' : 'Display language';
-    row.querySelector('p').textContent = zh ? '选择工作台的显示语言。' : 'Choose the display language for the workbench.';
-    row.querySelector('select').value = current;
-  }
+  const settingsUI = createSettings(pluginVersion, palettes, () => pref, change => {
+    sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
+    window.__agyPureSaveLanguage?.(JSON.stringify(pref));
+  });
 
-  function installControl() {
-    for (const row of controls) if (!row.isConnected) controls.delete(row);
-    const modal = document.querySelector('.settings-modal-container') ||
-      document.querySelector('[data-testid=settings-sidebar]')?.closest('[role=dialog]');
-    if (!modal) return;
-    const general = [...modal.querySelectorAll('h2')].find(h =>
-      ['General','通用'].includes(h.textContent.trim()) && h.closest('.max-w-2xl')?.querySelector('#project4kMode,[data-testid^=voice-settings-],#queuedMessageDeliveryStrategy'));
-    const panel = general?.closest('.max-w-2xl');
-    if (!panel || panel.querySelector('[data-agy-language-row]')) return;
-    const row = document.createElement('div');
-    row.setAttribute('data-agy-language-row','');
-    row.className = 'flex items-center justify-between gap-4 w-full py-2';
-    row.innerHTML = '<div class="flex flex-col gap-1"><label for="agy-interface-language" class="font-medium"></label><p id="agy-language-description" class="m-0 text-sm text-muted-foreground"></p></div><select id="agy-interface-language" aria-describedby="agy-language-description" class="rounded-lg border border-border bg-background px-3 py-1.5 text-foreground cursor-pointer"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option></select>';
-    const header = [...panel.children].find(el => el.contains(general));
-    header.after(row);
-    controls.add(row);
-    labelControl(row);
-    row.querySelector('select').addEventListener('change', event => {
-      const locale = event.target.value;
-      if (!['zh-CN','en'].includes(locale)) return;
-      sync({locale, time: Math.max(Date.now(), pref.time + 1)});
-      window.__agyPureSaveLanguage?.(JSON.stringify(pref));
-    });
-  }
-
-  function sync(value) {
-    if (!valid(value) || value.time < pref.time) return;
+  function sync(input) {
+    const value = normalizePreference(input, palettes);
+    if (!value || value.time < pref.time) return;
     pref = value;
+    document.documentElement.dataset.agyPalette = value.palette;
+    document.documentElement.dataset.agyFontSmoothing = value.smoothing ? 'on' : 'off';
+    document.documentElement.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);
+    document.documentElement.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
+    document.documentElement.dataset.agyOverviewUsage = value.showOverviewUsage ? 'on' : 'off';
+    document.documentElement.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
+    settingsUI.update();
     if (value.time) {
       try { const json = JSON.stringify(value); if (localStorage.getItem(key) !== json) localStorage.setItem(key,json); } catch {}
     }
@@ -757,8 +736,7 @@ function mountLanguage(dictionary, preference, version) {
     current = value.locale;
     document.documentElement.lang = current;
     visit(document.body);
-    controls.forEach(labelControl);
-    installControl();
+    settingsUI.mount();
   }
   const onStorage = event => {
     if (event.key === key && event.newValue) { try { sync(JSON.parse(event.newValue)); } catch {} }
@@ -768,7 +746,7 @@ function mountLanguage(dictionary, preference, version) {
     const added = new Set();
     let checkSettings = false;
     for (const record of records) {
-      if (record.target.parentElement?.closest('[data-agy-language-row]')) continue;
+      if ((record.target.nodeType === 1 ? record.target : record.target.parentElement)?.closest('[data-agy-plugin-settings]')) continue;
       if (record.type === 'attributes') { element(record.target); continue; }
       const targetElement = record.target.nodeType === 1 ? record.target : record.target.parentElement;
       const optionDescription = targetElement?.closest(pickerDescription);
@@ -780,6 +758,7 @@ function mountLanguage(dictionary, preference, version) {
         const label = targetElement.querySelector(':scope > span.truncate')?.firstChild;
         if (label?.nodeType === Node.TEXT_NODE) field(label, '', true);
       }
+      if (targetElement?.closest('[data-testid=settings-sidebar]') || settingsUI.detached()) checkSettings = true;
       for (const n of record.addedNodes) {
         if (!n.isConnected) continue;
         added.add(n);
@@ -788,18 +767,26 @@ function mountLanguage(dictionary, preference, version) {
       }
     }
     for (const node of added) if (!added.has(node.parentNode)) visit(node);
-    if (checkSettings) installControl();
+    if (checkSettings) settingsUI.mount();
   });
   observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:attributes});
   window.addEventListener('storage', onStorage);
   window.__agyPureLanguage = {
+    setAudioStatus: settingsUI.setAudioStatus, setUpdateState: settingsUI.setUpdateState, get updateRevision() { return settingsUI.revision; },
     version, menuLabel, get preference() { return pref; }, sync,
+    get paletteCanvas() { return palettes[pref.palette].canvas; },
     remove() {
       observer.disconnect();
       window.removeEventListener('storage', onStorage);
       current = 'en';
       visit(document.body);
-      for (const row of controls) row.remove();
+      settingsUI.remove();
+      delete document.documentElement.dataset.agyPalette;
+      delete document.documentElement.dataset.agyFontSmoothing;
+      document.documentElement.removeAttribute('data-agy-audio-visualizer');
+      delete document.documentElement.dataset.agyContextUsage;
+      delete document.documentElement.dataset.agyGeminiQuota;
+      delete document.documentElement.dataset.agyOverviewUsage;
       for (const el of document.querySelectorAll('[data-agy-history]')) el.removeAttribute('data-agy-history');
       if (originalLang == null) document.documentElement.removeAttribute('lang'); else document.documentElement.lang = originalLang;
       delete window.__agyPureLanguage;
