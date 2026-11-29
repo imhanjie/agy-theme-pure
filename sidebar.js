@@ -188,10 +188,10 @@ function mountSidebar(css, version, localize) {
     button.setAttribute('aria-haspopup', 'dialog');
     panel.innerHTML = `<div class="agy-account-profile">
       <span class="agy-avatar"></span>
-      <div class="agy-account-details">
+      <span class="agy-account-details">
         <span class="agy-account-name"></span>
         <span class="agy-account-email" data-agy-account-identity></span>
-      </div>
+      </span>
     </div><button type="button" class="agy-account-settings" autofocus><span></span></button>`;
     const settings = panel.querySelector('.agy-account-settings');
     const gear = nativeSettings().querySelector('svg')?.cloneNode(true);
@@ -202,10 +202,13 @@ function mountSidebar(css, version, localize) {
     });
     const avatar = document.createElement('span');
     avatar.className = 'agy-avatar';
-    button.append(avatar);
+    const panelDetails = panel.querySelector('.agy-account-details');
+    const buttonDetails = panelDetails.cloneNode(true);
+    button.append(avatar, buttonDetails);
     const avatars = [avatar, panel.querySelector('.agy-avatar')];
-    const name = panel.querySelector('.agy-account-name');
-    const email = panel.querySelector('.agy-account-email');
+    const identities = [buttonDetails, panelDetails].map(details => ({
+      name: details.querySelector('.agy-account-name'), email: details.querySelector('.agy-account-email')
+    }));
     const settingsLabel = settings.querySelector('span');
     let previousName, previousEmail, previousPhoto, previousLocale;
     function renderAccount() {
@@ -222,12 +225,14 @@ function mountSidebar(css, version, localize) {
       previousName = label;
       previousEmail = address;
       previousPhoto = photo;
-      name.toggleAttribute('data-agy-account-identity', !!label);
-      name.textContent = label || t('account.title');
-      name.title = label;
-      email.textContent = address;
-      email.title = address;
-      email.hidden = !address || address === label;
+      for (const {name, email} of identities) {
+        name.toggleAttribute('data-agy-account-identity', !!label);
+        name.textContent = label || t('account.title');
+        name.title = label;
+        email.textContent = address;
+        email.title = address;
+        email.hidden = !address || address === label;
+      }
       const initials = label.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?';
       for (const target of avatars) {
         target.setAttribute('aria-hidden', 'true');

@@ -34,6 +34,10 @@
   font-size: calc(0.9375rem * var(--app-font-scale, 1) + var(--app-mobile-font-offset, 0rem));
 }
 
+[data-testid="agent-response"] [data-markdown-root] :is(p, li) {
+  line-height: 1.8;
+}
+
 [data-testid="agent-response"] :where(.md-divider-spacing, .prose, .markdown-body) code:not(pre *) {
   font-family: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -207,27 +211,34 @@
       position: absolute;
       anchor-name: --agy-account;
       left: var(--agy-sidebar-inset);
+      right: var(--agy-sidebar-inset);
       bottom: 4px;
       z-index: 2;
-      display: grid;
-      place-items: center;
-      width: 36px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: start;
+      font: 400 12px/15px var(--agy-ui-font);
+      color: var(--agy-text);
       height: 36px;
       border: 0;
       border-radius: 10px;
-      padding: 0;
+      padding: 0 6px 0 4px;
       background: transparent;
       cursor: pointer;
       -webkit-app-region: no-drag;
     }
+    :scope:has(> .agy-quota-button) .agy-account-button { right: calc(var(--agy-sidebar-inset) + 36px + 4px); }
+    .agy-account-button .agy-account-details { gap: 0; }
+    .agy-account-button .agy-account-email { font-size: 11px; line-height: 14px; }
     .agy-account-button:hover, .agy-account-button:has(+ :popover-open) { background: var(--agy-selected); }
     .agy-avatar {
       position: relative;
       display: grid;
       place-items: center;
       flex: none;
-      width: 24px;
-      height: 24px;
+      width: 28px;
+      height: 28px;
       overflow: hidden;
       border-radius: 50%;
       color: var(--agy-text);
@@ -256,7 +267,6 @@
     }
     .agy-account-profile, .agy-account-settings { display: flex; align-items: center; gap: 10px; }
     .agy-account-profile { padding: 7px 8px 11px; margin-bottom: 4px; border-bottom: 1px solid var(--agy-line); }
-    .agy-account-profile .agy-avatar { width: 28px; height: 28px; }
     .agy-account-details { display: grid; min-width: 0; gap: 2px; }
     .agy-account-name, .agy-account-email { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .agy-account-name { font-weight: 600; }
