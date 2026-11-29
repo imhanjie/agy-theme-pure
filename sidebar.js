@@ -163,39 +163,6 @@ function mountSidebar(css, version, localize) {
   }
   foldMotion.addEventListener('change', clearProjectMotion);
 
-  const home = document.createElement('a');
-  home.className = 'agy-pure-home';
-  function renderHome() {
-    home.title = t('home.tooltip');
-    home.setAttribute('aria-label', t('home.label'));
-  }
-  renderHome();
-  function isChatLocation(url) {
-    return url.origin === location.origin && url.searchParams.get('settingsOpen') !== 'true' &&
-      (url.pathname === '/' || /^\/(c|battle|forked)\//.test(url.pathname));
-  }
-  const lastChatKey = 'agy-pure:last-chat';
-  const savedChat = sessionStorage.getItem(lastChatKey);
-  // A first install may find the user on a tools page with a chat already in this window's history.
-  const recentChat = savedChat || window.navigation?.entries()
-    .slice(0, window.navigation.currentEntry.index + 1).reverse()
-    .find(entry => entry.url && isChatLocation(new URL(entry.url)))?.url;
-  const initialChat = new URL(recentChat || '/', location.origin);
-  home.href = isChatLocation(initialChat) ? initialChat.href : '/';
-  home.addEventListener('click', event => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (isChatLocation(new URL(location.href))) {
-      event.preventDefault();
-      return;
-    }
-    const router = window.__TSR_ROUTER__;
-    if (typeof router?.navigate === 'function') {
-      event.preventDefault();
-      router.navigate({ href: home.pathname + home.search + home.hash });
-    }
-  });
-  nav.firstElementChild.after(home);
-
   // Reuse the providers behind Settings > Account and the native View Usage menu.
   const fiberKey = Object.keys(nav).find(key => key.startsWith('__reactFiber$'));
   let store, quotaService;
@@ -276,11 +243,11 @@ function mountSidebar(css, version, localize) {
     }
     renderAccount();
     const unsubscribe = store.subscribe(renderAccount);
-    home.after(button, panel);
+    nav.append(button, panel);
     return {render: renderAccount, remove() { unsubscribe(); panel.remove(); button.remove(); }};
   }
   const accountMenu = installAccountMenu();
-  const navLanguage = new MutationObserver(() => { renderHome(); accountMenu?.render(); });
+  const navLanguage = new MutationObserver(() => accountMenu?.render());
   navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
   let removeQuota;
   function syncQuota() {
@@ -783,15 +750,7 @@ function mountSidebar(css, version, localize) {
   projectStyle.id = 'agy-pure-project-selection';
   document.head.append(projectStyle);
   function syncLocation() {
-    const url = new URL(location.href);
-    if (isChatLocation(url)) {
-      home.setAttribute('aria-current', 'page');
-      home.href = url.href;
-      sessionStorage.setItem(lastChatKey, url.pathname + url.search + url.hash);
-    } else {
-      home.removeAttribute('aria-current');
-    }
-    const project = url.searchParams.get('project');
+    const project = new URL(location.href).searchParams.get('project');
     projectStyle.textContent = project ? `@media (min-width: 760px) {
       ${navSelector}:not(:has(.agy-sidebar-row[data-selected="true"]))
       [data-sidebar-section-drop-id="${CSS.escape(project)}"] [data-testid="project-header"] {
@@ -838,7 +797,6 @@ function mountSidebar(css, version, localize) {
       quotaPreferenceObserver.disconnect();
       removeQuota?.();
       usageUI.remove();
-      home.remove();
       projectStyle.remove();
       style.remove();
       root.removeAttribute('data-agy-pure-sidebar');

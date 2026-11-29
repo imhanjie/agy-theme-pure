@@ -1621,8 +1621,6 @@
     "usage.group.rules": "규칙",
     "usage.group.tools": "도구",
     "usage.group.chatMessages": "채팅 메시지",
-    "home.tooltip": "현재 대화로 돌아가기",
-    "home.label": "홈, 현재 대화로 돌아가기",
     "account.title": "계정",
     "account.settings": "설정",
     "update.error.installLocked": "설치 폴더에 쓸 수 없습니다. 잠시 후 다시 시도하세요.",
