@@ -1621,6 +1621,8 @@
     "usage.group.rules": "规则",
     "usage.group.tools": "工具",
     "usage.group.chatMessages": "聊天消息",
+    "home.tooltip": "返回当前会话",
+    "home.label": "主页，返回当前会话",
     "account.title": "账户",
     "account.settings": "设置",
     "update.error.installLocked": "安装目录正被占用或无法写入，请稍后重试。",

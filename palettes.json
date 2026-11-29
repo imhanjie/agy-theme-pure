@@ -24,6 +24,7 @@
       "link": ["#d25e28", "#ffa36c"],
       "action-fill": "#ee7b37",
       "action-ink": "white",
+      "sidebar-divider": ["#e7e7e7", "#313131"],
       "quota-ink": ["#686868", "#bfbfbf"],
       "quota-rail": ["#dfdfdf", "#494949"],
       "progress-fill": "var(--agy-quota-ink)",

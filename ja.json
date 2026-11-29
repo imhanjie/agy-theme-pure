@@ -1621,6 +1621,8 @@
     "usage.group.rules": "ルール",
     "usage.group.tools": "ツール",
     "usage.group.chatMessages": "チャットメッセージ",
+    "home.tooltip": "現在の会話に戻る",
+    "home.label": "ホーム、現在の会話に戻る",
     "account.title": "アカウント",
     "account.settings": "設定",
     "update.error.installLocked": "インストール先に書き込めません。後でもう一度お試しください。",

@@ -1621,6 +1621,8 @@
     "usage.group.rules": "Rules",
     "usage.group.tools": "Tools",
     "usage.group.chatMessages": "Chat Messages",
+    "home.tooltip": "Return to current conversation",
+    "home.label": "Home, return to current conversation",
     "account.title": "Account",
     "account.settings": "Settings",
     "update.error.installLocked": "The installation directory is busy or cannot be written. Try again later.",

@@ -163,6 +163,39 @@ function mountSidebar(css, version, localize) {
   }
   foldMotion.addEventListener('change', clearProjectMotion);
 
+  const home = document.createElement('a');
+  home.className = 'agy-pure-home';
+  function renderHome() {
+    home.title = t('home.tooltip');
+    home.setAttribute('aria-label', t('home.label'));
+  }
+  renderHome();
+  function isChatLocation(url) {
+    return url.origin === location.origin && url.searchParams.get('settingsOpen') !== 'true' &&
+      (url.pathname === '/' || /^\/(c|battle|forked)\//.test(url.pathname));
+  }
+  const lastChatKey = 'agy-pure:last-chat';
+  const savedChat = sessionStorage.getItem(lastChatKey);
+  // A first install may find the user on a tools page with a chat already in this window's history.
+  const recentChat = savedChat || window.navigation?.entries()
+    .slice(0, window.navigation.currentEntry.index + 1).reverse()
+    .find(entry => entry.url && isChatLocation(new URL(entry.url)))?.url;
+  const initialChat = new URL(recentChat || '/', location.origin);
+  home.href = isChatLocation(initialChat) ? initialChat.href : '/';
+  home.addEventListener('click', event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (isChatLocation(new URL(location.href))) {
+      event.preventDefault();
+      return;
+    }
+    const router = window.__TSR_ROUTER__;
+    if (typeof router?.navigate === 'function') {
+      event.preventDefault();
+      router.navigate({ href: home.pathname + home.search + home.hash });
+    }
+  });
+  nav.firstElementChild.after(home);
+
   // Reuse the providers behind Settings > Account and the native View Usage menu.
   const fiberKey = Object.keys(nav).find(key => key.startsWith('__reactFiber$'));
   let store, quotaService;
@@ -188,10 +221,10 @@ function mountSidebar(css, version, localize) {
     button.setAttribute('aria-haspopup', 'dialog');
     panel.innerHTML = `<div class="agy-account-profile">
       <span class="agy-avatar"></span>
-      <span class="agy-account-details">
+      <div class="agy-account-details">
         <span class="agy-account-name"></span>
         <span class="agy-account-email" data-agy-account-identity></span>
-      </span>
+      </div>
     </div><button type="button" class="agy-account-settings" autofocus><span></span></button>`;
     const settings = panel.querySelector('.agy-account-settings');
     const gear = nativeSettings().querySelector('svg')?.cloneNode(true);
@@ -202,13 +235,10 @@ function mountSidebar(css, version, localize) {
     });
     const avatar = document.createElement('span');
     avatar.className = 'agy-avatar';
-    const panelDetails = panel.querySelector('.agy-account-details');
-    const buttonDetails = panelDetails.cloneNode(true);
-    button.append(avatar, buttonDetails);
+    button.append(avatar);
     const avatars = [avatar, panel.querySelector('.agy-avatar')];
-    const identities = [buttonDetails, panelDetails].map(details => ({
-      name: details.querySelector('.agy-account-name'), email: details.querySelector('.agy-account-email')
-    }));
+    const name = panel.querySelector('.agy-account-name');
+    const email = panel.querySelector('.agy-account-email');
     const settingsLabel = settings.querySelector('span');
     let previousName, previousEmail, previousPhoto, previousLocale;
     function renderAccount() {
@@ -225,14 +255,12 @@ function mountSidebar(css, version, localize) {
       previousName = label;
       previousEmail = address;
       previousPhoto = photo;
-      for (const {name, email} of identities) {
-        name.toggleAttribute('data-agy-account-identity', !!label);
-        name.textContent = label || t('account.title');
-        name.title = label;
-        email.textContent = address;
-        email.title = address;
-        email.hidden = !address || address === label;
-      }
+      name.toggleAttribute('data-agy-account-identity', !!label);
+      name.textContent = label || t('account.title');
+      name.title = label;
+      email.textContent = address;
+      email.title = address;
+      email.hidden = !address || address === label;
       const initials = label.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase() || '?';
       for (const target of avatars) {
         target.setAttribute('aria-hidden', 'true');
@@ -248,11 +276,11 @@ function mountSidebar(css, version, localize) {
     }
     renderAccount();
     const unsubscribe = store.subscribe(renderAccount);
-    nav.append(button, panel);
+    home.after(button, panel);
     return {render: renderAccount, remove() { unsubscribe(); panel.remove(); button.remove(); }};
   }
   const accountMenu = installAccountMenu();
-  const navLanguage = new MutationObserver(() => accountMenu?.render());
+  const navLanguage = new MutationObserver(() => { renderHome(); accountMenu?.render(); });
   navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
   let removeQuota;
   function syncQuota() {
@@ -755,7 +783,15 @@ function mountSidebar(css, version, localize) {
   projectStyle.id = 'agy-pure-project-selection';
   document.head.append(projectStyle);
   function syncLocation() {
-    const project = new URL(location.href).searchParams.get('project');
+    const url = new URL(location.href);
+    if (isChatLocation(url)) {
+      home.setAttribute('aria-current', 'page');
+      home.href = url.href;
+      sessionStorage.setItem(lastChatKey, url.pathname + url.search + url.hash);
+    } else {
+      home.removeAttribute('aria-current');
+    }
+    const project = url.searchParams.get('project');
     projectStyle.textContent = project ? `@media (min-width: 760px) {
       ${navSelector}:not(:has(.agy-sidebar-row[data-selected="true"]))
       [data-sidebar-section-drop-id="${CSS.escape(project)}"] [data-testid="project-header"] {
@@ -802,6 +838,7 @@ function mountSidebar(css, version, localize) {
       quotaPreferenceObserver.disconnect();
       removeQuota?.();
       usageUI.remove();
+      home.remove();
       projectStyle.remove();
       style.remove();
       root.removeAttribute('data-agy-pure-sidebar');
