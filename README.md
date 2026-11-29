@@ -28,7 +28,7 @@ node install.mjs install --launch
 
 安装器将程序和运行依赖复制到 `~/.gemini/antigravity/agy-theme-pure/app/`，后台服务从这个固定目录启动。首次安装会导入旧偏好。安装完成后可以移走源码目录，管理命令也可以通过 `node ~/.gemini/antigravity/agy-theme-pure/app/install.mjs` 调用。
 
-之后直接从 Dock / Finder 打开 Antigravity 即可（普通启动会弹窗询问是否带主题重开；也可运行 `npm run launch` 直接启动）。
+之后直接从 Dock 或 Finder 打开 Antigravity 即可。后台服务在启动后的前 12 秒内检测到需要加载主题时，会自动正常退出并重新打开一次，无需点击「重新打开」。用 `npm run launch` 启动可直接加载主题。
 
 ### 常用命令
 

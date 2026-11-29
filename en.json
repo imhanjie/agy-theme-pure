@@ -1635,9 +1635,6 @@
     "update.error.versionChanged": "The installed version has changed. Check for updates again.",
     "update.error.tooLarge": "The package exceeds its expected size.",
     "update.error.checksum": "Package SHA-256 verification failed.",
-    "update.error.invalidArchive": "Invalid package directory structure.",
-    "reopen.later": "Later",
-    "reopen.confirm": "Reopen",
-    "reopen.message": "Reopen Antigravity to load your theme? Running tasks may be interrupted. Choose Later to continue in the current window."
+    "update.error.invalidArchive": "Invalid package directory structure."
   }
 }

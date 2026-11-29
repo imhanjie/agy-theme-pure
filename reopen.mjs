@@ -1,5 +1,3 @@
-import {readCatalog} from './i18n.mjs';
-// Ask before relaunching a normally opened macOS Antigravity instance.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { homedir } from 'node:os';
@@ -7,6 +5,8 @@ import { join } from 'node:path';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
+const coldStartMs = 12_000;
+const quitTimeoutMs = 30_000;
 const run = promisify(execFile);
 const appPaths = ['/Applications/Antigravity.app', join(homedir(), 'Applications/Antigravity.app')];
 
@@ -21,7 +21,7 @@ async function runningHost() {
   let rows;
   try {
     ({ stdout: rows } = await run('/bin/ps', ['-ww', '-p', pids.trim().split(/\s+/).join(','),
-      '-o', 'pid=,lstart=,command='], { env: { ...process.env, LC_ALL: 'C' } }));
+      '-o', 'pid=,lstart=,command='], { env: { ...process.env, LC_ALL: 'C', TZ: 'UTC0' } }));
   } catch (error) {
     if (error.code === 1) return null; // Quit between pgrep and ps.
     throw error;
@@ -34,24 +34,9 @@ async function runningHost() {
       const binary = path + '/Contents/MacOS/Antigravity';
       return command === binary || command.startsWith(binary + ' ');
     });
-    if (app) return { pid, key: pid + '/' + started, app, debug: /\s--remote-debugging-(?:port|pipe)\b/.test(command) };
+    if (app) return { pid, startedAt: Date.parse(started + ' GMT'), key: pid + '/' + started, app, debug: /\s--remote-debugging-(?:port|pipe)\b/.test(command) };
   }
   return null;
-}
-
-async function confirmReopen(locale, signal) {
-  const {plugin} = await readCatalog(locale);
-  const later = plugin['reopen.later'], reopen = plugin['reopen.confirm'];
-  const script = `on run argv
-    return button returned of (display dialog (item 3 of argv) with title "agy-theme-pure" buttons {(item 1 of argv), (item 2 of argv)} default button 1 cancel button 1)
-  end run`;
-  try {
-    const { stdout } = await run('/usr/bin/osascript', ['-e', script, later, reopen, plugin['reopen.message']], { signal });
-    return stdout.trim() === reopen;
-  } catch (error) {
-    if (signal.aborted || error.stderr?.includes('(-128)')) return false;
-    throw error;
-  }
 }
 
 async function requestQuit(host, signal) {
@@ -64,17 +49,22 @@ async function requestQuit(host, signal) {
   return stdout.trim() === 'true';
 }
 
-export async function reopenIfConfirmed(host, { confirm, current = runningHost, quit = requestQuit,
+function isColdStart(host, time) {
+  const age = time - host?.startedAt;
+  return host && !host.debug && age >= 0 && age < coldStartMs;
+}
+
+export async function reopenColdStart(host, { current = runningHost, quit = requestQuit,
   open = (path, signal) => run('/usr/bin/open', ['-a', path, '--args', '--remote-debugging-port=0'], { signal }),
-  wait = () => delay(500), signal }) {
-  if (!await confirm() || signal.aborted) return false;
+  wait = () => delay(500), now = Date.now, signal }) {
   const active = await current();
-  if (active?.key !== host.key || active.debug || signal.aborted || !await quit(host, signal)) return false;
-  // Respect Antigravity's own quit dialog. Never force a quit after cancellation or timeout.
-  for (let attempt = 0; attempt < 60 && !signal.aborted; attempt++) {
+  if (active?.key !== host.key || !isColdStart(active, now()) || signal.aborted || !await quit(host, signal)) return false;
+  // Respect Antigravity's native quit or save dialog.
+  const deadline = now() + quitTimeoutMs;
+  while (!signal.aborted && now() < deadline) {
     await wait();
     const remaining = await current();
-    if (signal.aborted) return false;
+    if (signal.aborted || now() >= deadline) return false;
     if (!remaining) {
       await open(host.app, signal);
       return true;
@@ -84,43 +74,43 @@ export async function reopenIfConfirmed(host, { confirm, current = runningHost, 
   return false;
 }
 
-export function createReopenGuard(directory, locale, { current = runningHost, ask = confirmReopen,
-  reopen = reopenIfConfirmed, now = Date.now, log = console.warn, onReopened } = {}) {
+export function createReopenGuard(directory, { current = runningHost, reopen = reopenColdStart,
+  now = Date.now, onReopened } = {}) {
+  // Reuse the legacy stamp so an in-app upgrade honors a previously dismissed prompt.
   const stamp = join(directory, 'reopen-prompt.json');
   const shutdown = new AbortController();
-  let previous, nextCheck = 0, observed, dialog, task;
+  let previous, nextCheck = 0;
+  async function loadStamp() {
+    if (previous !== undefined) return;
+    try {
+      const stored = JSON.parse(await readFile(stamp, 'utf8'));
+      previous = typeof stored === 'string' ? { key: stored } : stored;
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+      previous = null;
+    }
+  }
+  async function saveStamp(value) {
+    await writeFile(stamp + '.tmp', JSON.stringify(value), { mode: 0o600 });
+    await rename(stamp + '.tmp', stamp);
+    previous = value;
+  }
   return {
     async check() {
       if (shutdown.signal.aborted || now() < nextCheck) return;
-      nextCheck = now() + 4000;
+      nextCheck = now() + 2000;
       const host = await current();
-      const key = host && !host.debug ? host.key : undefined;
-      if (key !== observed) {
-        dialog?.abort();
-        observed = key;
-        return; // Give the new process another poll to finish starting.
-      }
-      if (!key || task || shutdown.signal.aborted) return;
-      if (previous === undefined) {
-        try { previous = JSON.parse(await readFile(stamp, 'utf8')); }
-        catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; previous = null; }
-      }
-      if (previous === key) return;
-      await writeFile(stamp + '.tmp', JSON.stringify(key), { mode: 0o600 });
-      await rename(stamp + '.tmp', stamp);
-      if (shutdown.signal.aborted) return;
-      previous = key;
-      dialog = new AbortController();
-      const confirm = async () => {
-        try { return await ask(locale(), dialog.signal); }
-        finally { dialog = undefined; }
-      };
-      task = reopen(host, { current, confirm, signal: shutdown.signal })
-        .then(opened => { if (opened) onReopened?.(); })
-        .catch(error => { if (!shutdown.signal.aborted) log('主题重开提示失败：' + error.message); })
-        .finally(() => { task = undefined; });
+      if (!isColdStart(host, now())) return;
+      await loadStamp();
+      if (host.key === previous?.key || host.startedAt <= previous?.blockedUntil) return;
+      // Cover the quit wait and the replacement launch even if it ignores the debug flag.
+      await saveStamp({ key: host.key, blockedUntil: now() + quitTimeoutMs + coldStartMs });
+      if (!shutdown.signal.aborted && await reopen(host, { current, now, signal: shutdown.signal })) onReopened?.();
     },
-    connected() { dialog?.abort(); observed = undefined; },
-    stop() { shutdown.abort(); dialog?.abort(); }
+    async connected() {
+      await loadStamp();
+      if (previous?.blockedUntil) await saveStamp({ key: previous.key });
+    },
+    stop() { shutdown.abort(); }
   };
 }

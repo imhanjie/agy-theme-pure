@@ -1635,9 +1635,6 @@
     "update.error.versionChanged": "安装版本已经变化，请重新检查更新",
     "update.error.tooLarge": "安装包超过预期大小",
     "update.error.checksum": "安装包 SHA-256 校验失败",
-    "update.error.invalidArchive": "安装包目录结构无效",
-    "reopen.later": "稍后",
-    "reopen.confirm": "重新打开",
-    "reopen.message": "要重新打开 Antigravity 以加载主题吗？正在执行的任务可能会中断。选择「稍后」可继续使用当前窗口。"
+    "update.error.invalidArchive": "安装包目录结构无效"
   }
 }

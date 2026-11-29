@@ -27,7 +27,6 @@ if (args.has('--help') || args.has('-h')) {
     '选项：',
     '  --no-launch   不自动打开 Antigravity，仅等待并连接已开启调试端口的窗口',
     '  --no-watch    仅在启动时读取主题与词典文件，不持续轮询磁盘变更',
-    '  --ask-reopen  普通启动时询问是否重开以加载主题',
     '  -h, --help    显示帮助信息'
   ].join('\n'));
   process.exit(0);
@@ -311,8 +310,8 @@ async function bundle() {
   return {version, source};
 }
 
-const reopenGuard = args.has('--ask-reopen')
-  ? createReopenGuard(preferenceDir, () => preference.locale, { onReopened: () => { launchedHere = true; } })
+const reopenGuard = managed
+  ? createReopenGuard(preferenceDir, { onReopened: () => { launchedHere = true; } })
   : null;
 function stop() { stopping = true; reopenGuard?.stop(); }
 process.on('SIGINT', stop);
@@ -342,7 +341,7 @@ try {
         await reopenGuard?.check();
         throw error;
       });
-      reopenGuard?.connected();
+      if (targets.length) await reopenGuard?.connected();
       const source = await bundle();
       const urls = new Set(targets.map(page => page.webSocketDebuggerUrl));
       for (const [url, session] of sessions) {

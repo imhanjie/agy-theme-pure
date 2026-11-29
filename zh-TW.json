@@ -1635,9 +1635,6 @@
     "update.error.versionChanged": "安裝版本已經變化，請重新檢查更新",
     "update.error.tooLarge": "安裝包超過預期大小",
     "update.error.checksum": "安裝包 SHA-256 校驗失敗",
-    "update.error.invalidArchive": "安裝包目錄結構無效",
-    "reopen.later": "稍後",
-    "reopen.confirm": "重新開啟",
-    "reopen.message": "要重新開啟 Antigravity 以載入主題嗎？執行中的工作可能會中斷。選擇「稍後」即可繼續使用目前的視窗。"
+    "update.error.invalidArchive": "安裝包目錄結構無效"
   }
 }

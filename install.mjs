@@ -52,7 +52,7 @@ export function renderLaunchAgentPlist({
   workingDirectory = appDir,
   logPath = logFile
 } = {}) {
-  const args = [nodePath, scriptPath, '--managed', '--no-launch', '--no-watch', '--ask-reopen']
+  const args = [nodePath, scriptPath, '--managed', '--no-launch', '--no-watch']
     .map(item => `    <string>${escapeXml(item)}</string>`)
     .join('\n');
   return [
@@ -228,7 +228,7 @@ async function cmdInstall(flags) {
     console.log('已通过调试模式启动 Antigravity。');
   } else {
     console.log('');
-    console.log('下次可直接从 Dock 打开 Antigravity，按提示选择是否重新打开并加载主题。也可以直接运行：');
+    console.log('下次可直接从 Dock 打开 Antigravity，后台服务会在需要时自动重新打开一次并加载主题。也可以直接运行：');
     console.log('  node install.mjs launch');
     console.log('或：');
     console.log('  npm run launch');

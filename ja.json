@@ -1635,9 +1635,6 @@
     "update.error.versionChanged": "バージョンが変更されました。更新をもう一度確認してください",
     "update.error.tooLarge": "パッケージが想定サイズを超えています",
     "update.error.checksum": "パッケージの SHA-256 が一致しません",
-    "update.error.invalidArchive": "パッケージの構造が正しくありません",
-    "reopen.later": "後で",
-    "reopen.confirm": "再度開く",
-    "reopen.message": "テーマを読み込むために Antigravity を開き直しますか？実行中のタスクが中断される可能性があります。「後で」を選ぶと現在のウィンドウで作業を続けられます。"
+    "update.error.invalidArchive": "パッケージの構造が正しくありません"
   }
 }
