@@ -7,7 +7,7 @@ function mountSidebar(css, version, localize) {
   if (previous?.version === version && previous.nav === nav) return version;
   previous?.remove();
   const root = document.documentElement;
-  const t = (zh, en) => localize(root.lang, zh, en);
+  const t = (id, values) => localize(root.lang, id, values);
   const style = document.createElement('style');
   style.id = 'agy-pure-sidebar-style';
   style.textContent = css;
@@ -165,8 +165,11 @@ function mountSidebar(css, version, localize) {
 
   const home = document.createElement('a');
   home.className = 'agy-pure-home';
-  home.title = 'Return to current conversation';
-  home.setAttribute('aria-label', 'Home, return to current conversation');
+  function renderHome() {
+    home.title = t('home.tooltip');
+    home.setAttribute('aria-label', t('home.label'));
+  }
+  renderHome();
   function isChatLocation(url) {
     return url.origin === location.origin && url.searchParams.get('settingsOpen') !== 'true' &&
       (url.pathname === '/' || /^\/(c|battle|forked)\//.test(url.pathname));
@@ -210,13 +213,10 @@ function mountSidebar(css, version, localize) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'agy-account-button';
-    button.title = 'Account';
-    button.setAttribute('aria-label', 'Account');
     const panel = document.createElement('div');
     panel.id = 'agy-account-popover';
     panel.popover = 'auto';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Account');
     button.popoverTargetElement = panel;
     button.setAttribute('aria-haspopup', 'dialog');
     panel.innerHTML = `<div class="agy-account-profile">
@@ -225,7 +225,7 @@ function mountSidebar(css, version, localize) {
         <span class="agy-account-name"></span>
         <span class="agy-account-email" data-agy-account-identity></span>
       </div>
-    </div><button type="button" class="agy-account-settings" autofocus>Settings</button>`;
+    </div><button type="button" class="agy-account-settings" autofocus><span></span></button>`;
     const settings = panel.querySelector('.agy-account-settings');
     const gear = nativeSettings().querySelector('svg')?.cloneNode(true);
     if (gear) settings.prepend(gear);
@@ -239,18 +239,24 @@ function mountSidebar(css, version, localize) {
     const avatars = [avatar, panel.querySelector('.agy-avatar')];
     const name = panel.querySelector('.agy-account-name');
     const email = panel.querySelector('.agy-account-email');
-    let previousName, previousEmail, previousPhoto;
+    const settingsLabel = settings.querySelector('span');
+    let previousName, previousEmail, previousPhoto, previousLocale;
     function renderAccount() {
       const user = store.getState().userStatus;
       const address = user?.email?.trim() || '';
       const label = user?.name?.trim() || address;
       const photo = user?.profilePictureUrl || '';
-      if (label === previousName && address === previousEmail && photo === previousPhoto) return;
+      if (label === previousName && address === previousEmail && photo === previousPhoto && previousLocale === root.lang) return;
+      previousLocale = root.lang;
+      button.title = t('account.title');
+      button.setAttribute('aria-label', button.title);
+      panel.setAttribute('aria-label', button.title);
+      settingsLabel.textContent = t('account.settings');
       previousName = label;
       previousEmail = address;
       previousPhoto = photo;
       name.toggleAttribute('data-agy-account-identity', !!label);
-      name.textContent = label || 'Account';
+      name.textContent = label || t('account.title');
       name.title = label;
       email.textContent = address;
       email.title = address;
@@ -271,9 +277,11 @@ function mountSidebar(css, version, localize) {
     renderAccount();
     const unsubscribe = store.subscribe(renderAccount);
     home.after(button, panel);
-    return () => { unsubscribe(); panel.remove(); button.remove(); };
+    return {render: renderAccount, remove() { unsubscribe(); panel.remove(); button.remove(); }};
   }
-  const removeAccountMenu = installAccountMenu();
+  const accountMenu = installAccountMenu();
+  const navLanguage = new MutationObserver(() => { renderHome(); accountMenu?.render(); });
+  navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
   let removeQuota;
   function syncQuota() {
     if (root.dataset.agyGeminiQuota === 'on') {
@@ -292,8 +300,8 @@ function mountSidebar(css, version, localize) {
     button.type = 'button';
     button.setAttribute('aria-haspopup', 'dialog');
     const windows = [
-      {key:'5h', zh:'5 小时', en:'5 hours'},
-      {key:'weekly', zh:'每周', en:'Weekly'}
+      {key:'5h', label:'quota.fiveHours'},
+      {key:'weekly', label:'quota.weekly'}
     ];
     button.innerHTML = `<svg class="agy-quota-gauge" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
       <defs><linearGradient id="agy-weekly-level" x1="0" y1="1" x2="0" y2="0">
@@ -318,8 +326,8 @@ function mountSidebar(css, version, localize) {
     let owner = account();
     function render() {
       const localized = root.lang.startsWith('zh') || root.lang === 'ja' || root.lang === 'ko';
-      const title = t('订阅额度', 'Subscription quota');
-      const unavailable = t('暂无额度信息', 'Quota unavailable');
+      const title = t('quota.title');
+      const unavailable = t('quota.unavailable');
       panel.setAttribute('aria-label', title);
       const heading = document.createElement('strong');
       heading.textContent = title;
@@ -330,8 +338,8 @@ function mountSidebar(css, version, localize) {
         const isGemini = /^gemini(?: models)?$/i.test(group.displayName?.trim() ?? '');
         const section = document.createElement('section');
         const isClaude = /^claude and gpt models$/i.test(group.displayName?.trim() ?? '');
-        const groupName = (isGemini && t('Gemini 模型', group.displayName)) || (isClaude && t('Claude 和 GPT 模型', group.displayName)) ||
-          group.displayName || t('模型额度', 'Model quota');
+        const groupName = (isGemini && t('quota.gemini')) || (isClaude && t('quota.claudeGpt')) ||
+          group.displayName || t('quota.model');
         const groupTitle = document.createElement('h3');
         groupTitle.textContent = groupName;
         if (isGemini || isClaude) {
@@ -345,7 +353,7 @@ function mountSidebar(css, version, localize) {
         const order = {'5h': 0, weekly: 1};
         const buckets = [...group.buckets].sort((a, b) => (order[a.window] ?? 2) - (order[b.window] ?? 2));
         for (const bucket of buckets) {
-          const windowName = {weekly:t('本周', 'This week'), '5h':t('5 小时', '5 hours')}[bucket.window] ||
+          const windowName = {weekly:t('quota.thisWeek'), '5h':t('quota.fiveHours')}[bucket.window] ||
             bucket.displayName || bucket.window || title;
           const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
@@ -358,17 +366,17 @@ function mountSidebar(css, version, localize) {
           label.textContent = windowName;
           row.append(label, amount);
           if (valid) {
-            const remaining = localized ? t('剩余 ') + percent + '%' : percent + '% left';
+            const remaining = t('quota.remaining', {percent});
             let detail = '';
             const ms = Number(bucket.resetTime?.seconds) * 1000;
-            if (fraction === 1) detail = t('可用', 'available');
+            if (fraction === 1) detail = t('quota.available');
             else if (Number.isFinite(ms) && ms > 0) {
               const weekly = bucket.window === 'weekly';
               let time = new Intl.DateTimeFormat(root.lang || 'en', {
                 weekday: weekly && !localized ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
               }).format(ms);
               if (weekly && localized) time = new Intl.DateTimeFormat(root.lang, {weekday: 'short'}).format(ms) + ' ' + time;
-              detail = localized ? time + t(' 重置') : 'resets ' + time;
+              detail = t('quota.resetsAt', {time});
               amount.title = new Date(ms).toLocaleString(root.lang || 'en');
             }
             amount.textContent = detail ? remaining + ' · ' + detail : remaining;
@@ -379,19 +387,19 @@ function mountSidebar(css, version, localize) {
             bar.setAttribute('aria-valuetext', remaining);
             row.append(bar);
           } else {
-            amount.textContent = bucket.disabled ? t('未启用', 'Disabled') : unavailable;
+            amount.textContent = bucket.disabled ? t('quota.disabled') : unavailable;
           }
           section.append(row);
         }
         panel.append(section);
       }
-      const state = pending ? t('正在读取…', 'Loading…') : unavailable;
+      const state = pending ? t('quota.loading') : unavailable;
       if (!panel.querySelector('section')) {
         const empty = document.createElement('small');
         empty.textContent = state;
         panel.append(empty);
       }
-      const lines = [t('Gemini 剩余额度', 'Gemini remaining quota')];
+      const lines = [t('quota.remainingGemini')];
       for (const period of windows) {
         const fraction = geminiQuota.get(period.key);
         const level = fraction ?? 0;
@@ -404,8 +412,8 @@ function mountSidebar(css, version, localize) {
           button.toggleAttribute('data-week-unknown', fraction === undefined);
         }
         const value = fraction === undefined ? state : Math.round(fraction * 100) + '%';
-        const position = period.key === '5h' ? t('外环', 'Ring') : t('菱形', 'Diamond');
-        lines.push(position + ' · ' + t(period.zh, period.en) + '  ' + value);
+        const position = period.key === '5h' ? t('quota.ring') : t('quota.diamond');
+        lines.push(position + ' · ' + t(period.label) + '  ' + value);
       }
       button.title = lines.join('\n');
       button.setAttribute('aria-label', lines.join('，'));
@@ -471,13 +479,27 @@ function mountSidebar(css, version, localize) {
       const [label, amount] = row.firstChild.children;
       const bar = row.lastChild;
       panel.append(row);
-      return (name, ratio, prefix = '') => {
+      return (name, ratio, prefix, groups) => {
         const value = ratio === null ? null : Math.max(0, Math.min(100, ratio * 100));
-        let text = t('暂无数据', 'No data');
+        let text = t('usage.noData');
         if (value !== null) text = prefix + value.toLocaleString(root.lang || 'en', {maximumFractionDigits: 1}) + '%';
         if (label.textContent !== name) label.textContent = name;
         if (amount.textContent !== text) amount.textContent = text;
         if (bar.value !== (value ?? 0)) bar.value = value ?? 0;
+        const total = groups.reduce((sum, group) => sum + group.numTokens, 0);
+        if (total > 0) {
+          let end = 0;
+          const stops = groups.filter(group => group.numTokens > 0).map(group => {
+            const start = end;
+            end += group.numTokens;
+            return group.color + ' ' + (100 * start / total) + '% ' + (100 * end / total) + '%';
+          });
+          // A gradient needs at least two stops. One category uses its solid color.
+          const fill = stops.length === 1 ? groups[0].color : 'linear-gradient(to right, ' + stops.join(', ') + ')';
+          bar.style.setProperty('--agy-context-fill', fill);
+        } else {
+          bar.style.removeProperty('--agy-context-fill');
+        }
         bar.setAttribute('aria-label', name);
         bar.setAttribute('aria-valuetext', text);
         bar.setAttribute('aria-hidden', String(value === null));
@@ -490,10 +512,25 @@ function mountSidebar(css, version, localize) {
     panel.append(breakdown);
     const [summary, table] = breakdown.children;
     const [detailsLabel, actionLabel] = summary.children;
-    const groupLabels = new Map([
-      ['System Prompt', '系统提示词'], ['Subagents', '子代理'], ['Skills', '技能'],
-      ['Plugins', '插件'], ['Rules', '规则'], ['Tools', '工具'], ['Chat Messages', '聊天消息']
+    const categories = new Map([
+      ['System Prompt', ['usage.group.systemPrompt', 'light-dark(#8067b3, #b59cde)']],
+      ['Subagents', ['usage.group.subagents', 'light-dark(#ac5d88, #d795b9)']],
+      ['Skills', ['usage.group.skills', 'light-dark(#4c875c, #88be96)']],
+      ['Plugins', ['usage.group.plugins', 'light-dark(#b46e39, #e2a474)']],
+      ['Rules', ['usage.group.rules', 'light-dark(#aa8734, #d7b560)']],
+      ['Tools', ['usage.group.tools', 'light-dark(#338987, #75bfbb)']],
+      ['Chat Messages', ['usage.group.chatMessages', 'light-dark(#537cc0, #91b3ed)']]
     ]);
+    function category(name) {
+      if (categories.has(name)) {
+        const [label, color] = categories.get(name);
+        return {label: t(label), color};
+      }
+      let hash = 0;
+      for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
+      const hue = hash % 360;
+      return {label: name, color: `light-dark(hsl(${hue} 43% 46%), hsl(${hue} 53% 69%))`};
+    }
     const compact = new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 1});
     const modelRow = detail(), cache = detail(panel, 'agy-usage-detail agy-cache-rate');
     const answerSection = document.createElement('section');
@@ -507,49 +544,56 @@ function mountSidebar(css, version, localize) {
     const visible = () => !document.hidden && panel.matches(':popover-open');
     let painted;
     function paint() {
-      const groups = (usage?.tokenGroups ?? []).filter(g => g?.name && Number.isSafeInteger(g.numTokens) && g.numTokens >= 0);
+      const reported = (usage?.tokenGroups ?? []).filter(g => typeof g?.name === 'string' && g.name && Number.isSafeInteger(g.numTokens) && g.numTokens >= 0);
       const answer = counts?.answer?.step === answerStep ? counts?.answer : null;
       const key = JSON.stringify([root.lang, usage?.estimatedTokensUsed, usage?.maxContextTokens,
         counts?.read, counts?.total, counts === undefined, modelName, answerTokens, answer, breakdown.open,
-        groups.map(g => [g.name, g.numTokens])]);
+        reported.map(g => [g.name, g.numTokens])]);
       if (key === painted) return;
       painted = key;
-      const name = t('本次会话', 'This session');
+      const name = t('usage.session');
       heading.textContent = name;
       panel.setAttribute('aria-label', name);
       const prefix = usage ? compact.format(usage.estimatedTokensUsed) + ' / ' + compact.format(usage.maxContextTokens) + ' · ' : '';
-      context(t('上下文', 'Context'), usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, prefix);
+      const groups = reported.map(group => ({...category(group.name), numTokens: group.numTokens}));
+      const accounted = groups.reduce((sum, group) => sum + group.numTokens, 0);
+      if (groups.length && accounted < usage.estimatedTokensUsed) {
+        groups.push({label: t('usage.group.uncategorized'), color: 'light-dark(#89909c, #a5afbf)', numTokens: usage.estimatedTokensUsed - accounted});
+      }
+      groups.sort((a, b) => b.numTokens - a.numTokens);
+      context(t('usage.context'), usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, prefix, groups);
       breakdown.hidden = !groups.length;
-      detailsLabel.textContent = t('明细', 'Details');
-      actionLabel.textContent = breakdown.open ? t('收起', 'Collapse') : t('展开', 'Expand');
+      detailsLabel.textContent = t('usage.details');
+      actionLabel.textContent = breakdown.open ? t('usage.collapse') : t('usage.expand');
       if (breakdown.open) {
         const headers = table.tHead.rows[0].cells;
-        headers[0].textContent = t('类别', 'Category');
-        headers[1].textContent = t('用量', 'Usage');
-        headers[2].textContent = t('占已用', '% of used');
+        headers[0].textContent = t('usage.category');
+        headers[1].textContent = t('usage.amount');
+        headers[2].textContent = t('usage.share');
         const locale = root.lang || 'en';
         const body = table.tBodies[0];
         body.replaceChildren();
-        groups.sort((a, b) => b.numTokens - a.numTokens);
         for (const group of groups) {
           const row = body.insertRow();
-          row.insertCell().textContent = t(groupLabels.get(group.name), group.name) || group.name;
+          const label = row.insertCell();
+          label.textContent = group.label;
+          label.style.setProperty('--agy-category-color', group.color);
           const thousands = group.numTokens / 1000;
           row.insertCell().textContent = thousands.toLocaleString(locale, {maximumFractionDigits: thousands < 1 ? 3 : 1}) + 'K';
           row.insertCell().textContent = usage.estimatedTokensUsed > 0
             ? (group.numTokens / usage.estimatedTokensUsed).toLocaleString(locale, {style: 'percent', maximumFractionDigits: 1}) : '—';
         }
       }
-      modelRow(t('模型', 'Model'), modelName || '—');
-      const cacheLabel = t('缓存命中率', 'Cache hit rate');
+      modelRow(t('usage.model'), modelName || '—');
+      const cacheLabel = t('usage.cacheHitRate');
       const cachePercent = stats => stats?.total > 0
         ? (stats.read / stats.total).toLocaleString(root.lang || 'en', {style: 'percent', maximumFractionDigits: 1})
         : '—';
       cache(cacheLabel, cachePercent(counts));
-      answerTitle.textContent = t('上次回答', 'Last answer');
-      outputRow(t('正文用量', 'Response tokens'), answerTokens == null ? '—' : answerTokens.toLocaleString(root.lang || 'en') + ' tok');
-      speedRow(t('生成速率', 'Generation speed'), answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
-      firstTokenRow(t('首 Token 耗时', 'Time to first token'), answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
+      answerTitle.textContent = t('usage.lastAnswer');
+      outputRow(t('usage.responseTokens'), answerTokens == null ? '—' : answerTokens.toLocaleString(root.lang || 'en') + ' tok');
+      speedRow(t('usage.generationSpeed'), answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
+      firstTokenRow(t('usage.firstToken'), answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
       answerCache(cacheLabel, cachePercent(answer));
     }
     breakdown.addEventListener('toggle', paint);
@@ -644,7 +688,7 @@ function mountSidebar(css, version, localize) {
           const locale = root.lang || 'en';
           const percent = Math.min(100, used / total * 100);
           const label = percent.toLocaleString(locale, {maximumFractionDigits:1}) + '%';
-          button.setAttribute('aria-label', t('上下文使用情况 · ', 'Context usage · ') + label);
+          button.setAttribute('aria-label', t('usage.indicator', {percent: label}));
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';
         },
@@ -668,7 +712,7 @@ function mountSidebar(css, version, localize) {
           }
         }
         const frame = model.closest('.surface-composer');
-        if (frame && agent?.onDidChange) {
+        if (frame && agent?.onDidChange && root.hasAttribute('data-agy-composer-glow')) {
           frames.add(frame);
           const previous = composerActivity.get(frame);
           if (previous?.agent !== agent || previous.id !== id) {
@@ -710,7 +754,7 @@ function mountSidebar(css, version, localize) {
     refresh();
     const timer = setInterval(refresh, 1000);
     const preferenceObserver = new MutationObserver(refresh);
-    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage']});
+    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-composer-glow']});
     document.addEventListener('visibilitychange', refresh);
     return {
       usageRequest() {
@@ -789,7 +833,8 @@ function mountSidebar(css, version, localize) {
       foldMotion.removeEventListener('change', clearProjectMotion);
       clearProjectMotion();
       window.navigation?.removeEventListener('currententrychange', syncLocation);
-      removeAccountMenu?.();
+      navLanguage.disconnect();
+      accountMenu?.remove();
       quotaPreferenceObserver.disconnect();
       removeQuota?.();
       usageUI.remove();

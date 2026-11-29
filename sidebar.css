@@ -1107,7 +1107,7 @@
     flex: 0 0 20px;
     width: 20px;
     height: 20px;
-    background-color: currentColor;
+    background-color: var(--agy-ink, currentColor);
     margin-inline-end: 5px;
     mask: var(--agy-planning-orb) left center / 14400% 100% no-repeat;
     animation: agy-planning-orb 5.71s steps(144, jump-none) infinite;
@@ -1126,7 +1126,7 @@
 @keyframes agy-composer-beam {
   to { --agy-beam-angle: 1turn; }
 }
-@scope (html[data-agy-pure-sidebar] [data-testid="agent-input-box"] > .surface-composer) {
+@scope (html[data-agy-pure-sidebar][data-agy-composer-glow] [data-testid="agent-input-box"] > .surface-composer) {
   :scope::before, :scope::after {
     content: "";
     position: absolute;
@@ -1230,6 +1230,16 @@
 .agy-context-breakdown > summary:hover, .agy-context-breakdown > summary:focus-visible { color: var(--agy-ink); }
 .agy-context-breakdown table { width: 100%; margin-top: 5px; border-collapse: collapse; font-size: 12px; }
 .agy-context-breakdown :is(th, td) { padding: 2px 0; text-align: start; }
+.agy-context-breakdown tbody td:first-child::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 2px;
+  background: var(--agy-category-color);
+  vertical-align: 0.08em;
+}
 .agy-context-breakdown th { color: var(--agy-muted); font-weight: 500; }
 .agy-context-breakdown :is(th, td):not(:first-child) { padding-inline-start: 6px; text-align: end; font-variant-numeric: tabular-nums; }
 .agy-usage-detail > :first-child { flex: none; }
@@ -1247,4 +1257,4 @@
 }
 .agy-usage-metric progress[aria-hidden="true"] { display: none; }
 .agy-usage-metric progress::-webkit-progress-bar { background: var(--agy-progress-track, light-dark(#e6e7e9, #3d4046)); }
-.agy-usage-metric progress::-webkit-progress-value { background: var(--agy-progress-fill, light-dark(#3c5fbd, #83a2ff)); border-radius: 999px; }
+.agy-usage-metric progress::-webkit-progress-value { background: var(--agy-context-fill, var(--agy-progress-fill, light-dark(#3c5fbd, #83a2ff))); border-radius: 999px; }

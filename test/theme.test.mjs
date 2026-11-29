@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import {formatMessage, locales, readCatalog} from '../i18n.mjs';
 
 import { normalizePreference, systemDefaultLocale } from '../preferences.mjs';
 import palettes from '../palettes.json' with {type: 'json'};
@@ -25,43 +25,51 @@ test('first launch uses only the first macOS language, with English as the fallb
 
 test('legacy preferences keep the language and use the current appearance defaults', () => {
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', palette: 'classic', smoothing: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, time: 9
+    locale: 'en', palette: 'classic', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, time: 9
   });
   assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
-  const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, audioVisualizer: false, time: 10};
+  const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, composerGlow: false, audioVisualizer: false, time: 10};
   assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false});
   assert.deepEqual(normalizePreference({...classic, showOverviewUsage: false}), normalizePreference(classic));
   assert.equal(normalizePreference({...classic, showGeminiQuota: 'false'}), null);
   assert.equal(normalizePreference({...classic, showContextUsage: 'false'}), null);
+  assert.equal(normalizePreference({...classic, composerGlow: 'false'}), null);
   assert.equal(normalizePreference({...classic, smoothing: 'false'}), null);
   assert.equal(normalizePreference({...classic, palette: 'unknown'}), null);
   assert.equal(normalizePreference({...classic, palette: 'sage'}).palette, 'sage');
 });
 
-test('zh-CN.json is valid JSON with expected top-level sections', async () => {
-  const raw = await readFile(new URL('../zh-CN.json', import.meta.url), 'utf8');
-  const catalog = JSON.parse(raw);
-  const expectedSections = [
-    'archiveNotification',
-    'mentionCategories',
-    'systemCommandDescriptions',
-    'queuedMessages',
-    'feedbackConfirmation',
-    'overview',
-    'review',
-    'ui',
-    'settings',
-    'tools',
-    'approval',
-    'menu',
-    'hints'
-  ];
-  for (const section of expectedSections) {
-    assert.ok(catalog[section] && typeof catalog[section] === 'object', `missing section: ${section}`);
-    assert.ok(Object.keys(catalog[section]).length > 0, `empty section: ${section}`);
+test('each locale has the same English host sources, plugin IDs and placeholders', async () => {
+  const base = await readCatalog('en');
+  const parameters = value => [...new Set(value.match(/\{[a-zA-Z]\w*\}/g))].sort();
+  function compare(reference, translated, scope, path) {
+    assert.deepEqual(Object.keys(translated).sort(), Object.keys(reference).sort(), path);
+    for (const [key, source] of Object.entries(reference)) {
+      const target = translated[key];
+      if (typeof source === 'object') {
+        compare(source, target, scope, path + '.' + key);
+      } else {
+        if (scope === 'host') assert.equal(key, source);
+        else assert.match(key, /^[a-z]\w*(?:\.[a-z]\w*)+$/);
+        assert.equal(typeof target, 'string', path + '.' + key);
+        assert.deepEqual(parameters(target), parameters(source), path + '.' + key);
+      }
+    }
   }
+  for (const locale of locales) {
+    const catalog = await readCatalog(locale);
+    for (const scope of ['host', 'plugin']) compare(base[scope], catalog[scope], scope, locale + '.' + scope);
+  }
+  const chinese = await readCatalog('zh-CN'), japanese = await readCatalog('ja');
+  assert.equal(chinese.host.ui['New Chat'], chinese.host.ui['New Conversation']);
+  assert.notEqual(japanese.host.ui['New Chat'], japanese.host.ui['New Conversation']);
+});
+
+test('message interpolation preserves literal names and only substitutes supplied parameters', () => {
+  assert.equal(formatMessage('{name} {count} {name} {missing}', {name: '我的项目 {count} $&', count: 3}),
+    '我的项目 {count} $& 3 我的项目 {count} $& {missing}');
 });
 
 test('patchWorkbenchScript patches dark preset and native menu serializer once', () => {

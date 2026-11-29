@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
+import {locales, readCatalog} from './i18n.mjs';
 import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
 
 export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0'];
@@ -321,14 +322,15 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json'];
+  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {
-      const [catalog, traditional, japanese, korean] = await Promise.all(['zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json'].map(async file =>
-        JSON.parse(await readFile(join(projectDir, file), 'utf8'))));
-      const total = Object.values(catalog).reduce((sum, group) => sum + Object.keys(group).length, 0);
-      ok(`主题与词典文件完整（${total} 条中文词条，${Object.keys(traditional).length} 条繁体译文，${Object.keys(japanese).length} 条日语译文，${Object.keys(korean).length} 条韩语译文）`);
+      for (const locale of locales) {
+        const {host, plugin} = await readCatalog(locale);
+        if (!host?.ui || !Object.keys(plugin ?? {}).length) throw Error(locale);
+      }
+      ok(`主题与词典文件完整（${locales.join('、')}）`);
     } catch (error) {
       fail(`界面词典解析失败：${error.message}`);
     }

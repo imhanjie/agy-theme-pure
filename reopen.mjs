@@ -1,3 +1,4 @@
+import {readCatalog} from './i18n.mjs';
 // Ask before relaunching a normally opened macOS Antigravity instance.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -39,17 +40,13 @@ async function runningHost() {
 }
 
 async function confirmReopen(locale, signal) {
-  const prompts = {
-    en: ['Later', 'Reopen', 'Reopen Antigravity to load your theme? Running tasks may be interrupted. Choose Later to continue in the current window.'],
-    ja: ['後で', '再度開く', 'テーマを読み込むために Antigravity を開き直しますか？実行中のタスクが中断される可能性があります。「後で」を選ぶと現在のウィンドウで作業を続けられます。'],
-    ko: ['나중에', '다시 열기', '테마를 불러오려면 Antigravity를 다시 열어야 합니다. 실행 중인 작업이 중단될 수 있습니다. 현재 창에서 계속하려면 ‘나중에’를 선택하세요.'],
-    'zh-CN': ['稍后', '重新打开', '要重新打开 Antigravity 以加载主题吗？正在执行的任务可能会中断。选择「稍后」可继续使用当前窗口。'],
-    'zh-TW': ['稍後', '重新開啟', '要重新開啟 Antigravity 以載入主題嗎？執行中的工作可能會中斷。選擇「稍後」即可繼續使用目前的視窗。']
-  };
-  const [later, reopen, message] = prompts[locale] ?? prompts.en;
-  const script = `button returned of (display dialog "${message}" with title "agy-theme-pure" buttons {"${later}", "${reopen}"} default button 1 cancel button 1)`;
+  const {plugin} = await readCatalog(locale);
+  const later = plugin['reopen.later'], reopen = plugin['reopen.confirm'];
+  const script = `on run argv
+    return button returned of (display dialog (item 3 of argv) with title "agy-theme-pure" buttons {(item 1 of argv), (item 2 of argv)} default button 1 cancel button 1)
+  end run`;
   try {
-    const { stdout } = await run('/usr/bin/osascript', ['-e', script], { signal });
+    const { stdout } = await run('/usr/bin/osascript', ['-e', script, later, reopen, plugin['reopen.message']], { signal });
     return stdout.trim() === reopen;
   } catch (error) {
     if (signal.aborted || error.stderr?.includes('(-128)')) return false;

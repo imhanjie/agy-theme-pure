@@ -14,6 +14,7 @@ import {applyRelease, checkRelease} from './updater.mjs';
 import {createSessionUsageReader} from './session-usage.mjs';
 import {createAudioMeter} from './audio-meter.mjs';
 import { normalizePreference, systemDefaultLocale } from './preferences.mjs';
+import {locales, formatMessage} from './i18n.mjs';
 import initialPalettes from './palettes.json' with {type: 'json'};
 import { themeWorkbenchResource } from './workbench-resource.mjs';
 import { createReopenGuard } from './reopen.mjs';
@@ -71,7 +72,7 @@ async function handleUpdate(action) {
     }
   } catch (error) {
     candidate = undefined;
-    setUpdate('error', {detail: error.cause?.code || error.message});
+    setUpdate('error', {errorId: error.messageId, errorValues: error.messageValues, detail: error.cause?.code || error.message});
   }
 }
 
@@ -280,31 +281,32 @@ function paletteStyles(themes) {
 const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
-  const [stylesheet, sidebar, language, settings, catalog, traditional, japanese, korean, manifest, paletteSource] = await Promise.all(
-    ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'package.json', 'palettes.json'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
+  const [stylesheet, sidebar, language, settings, manifest, paletteSource, ...translations] = await Promise.all(
+    assetNames.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
   const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}';
-  const version = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(catalog).update(traditional).update(japanese).update(korean)
-    .update(paletteSource).update(normalizePreference.toString()).update(pluginVersion).digest('hex');
-  const assets = { css, sidebar, language, settings, catalog: JSON.parse(catalog), translations: {'zh-TW': JSON.parse(traditional), ja: JSON.parse(japanese), ko: JSON.parse(korean)}, version, pluginVersion, options };
-  if (!watchFiles) cachedAssets = assets;
-  return assets;
+  const hash = createHash('sha256').update(css).update(sidebar).update(language).update(settings)
+    .update(paletteSource).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
+  for (const translation of translations) hash.update(translation);
+  const version = hash.digest('hex');
+  if (cachedAssets?.version === version) return cachedAssets;
+  const catalogs = Object.fromEntries(locales.map((locale, i) => [locale, JSON.parse(translations[i])]));
+  cachedAssets = {css, sidebar, language, settings, catalogSource: JSON.stringify(catalogs), version, pluginVersion, options};
+  return cachedAssets;
 }
 
 async function bundle() {
-  const { css, sidebar, language, settings, catalog, translations, version, pluginVersion, options } = await readAssets();
+  const { css, sidebar, language, settings, catalogSource, version, pluginVersion, options } = await readAssets();
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
-    const translations = ${JSON.stringify(translations)};
-    const localize = (locale, text, english = text) => {
-      if (locale === 'zh-CN') return text;
-      const entries = translations[locale];
-      return entries && Object.hasOwn(entries, text) ? entries[text] : (locale === 'zh-TW' ? text : english);
-    };
+    const catalogs = ${catalogSource};
+    const formatMessage = ${formatMessage};
+    const localize = (locale, id, values) => formatMessage(catalogs[locale]?.plugin[id] ?? catalogs.en.plugin[id], values);
     (${sidebar})(${JSON.stringify(css)}, version, localize);
-    (${language})(${JSON.stringify(catalog)}, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)}, localize);
+    (${language})(catalogs, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)}, localize, formatMessage);
     return version;})()`;
   return {version, source};
 }
@@ -371,7 +373,7 @@ try {
         if (state.version !== source.version || !state.sidebarReady) {
           if (!await session.evaluate(source.source)) continue;
         } else if (state.preference?.time < preference.time || (state.preference?.time === preference.time &&
-          ['locale', 'palette', 'smoothing', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer'].some(key => state.preference[key] !== preference[key]))) {
+          ['locale', 'palette', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer'].some(key => state.preference[key] !== preference[key]))) {
           await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
         }
         if (state.updateRevision !== updateState.revision || state.version !== source.version || !state.sidebarReady) {

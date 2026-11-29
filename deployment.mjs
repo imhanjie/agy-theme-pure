@@ -1,3 +1,4 @@
+import {pluginError} from './i18n.mjs';
 // Installed code and user settings have separate lifetimes.
 import {constants} from 'node:fs';
 import {copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, stat} from 'node:fs/promises';
@@ -28,7 +29,7 @@ export async function withInstallLock(operation, root = installRoot) {
   try {
     await runFile('/usr/bin/shlock', ['-p', String(process.pid), '-f', path]);
   } catch (error) {
-    throw Error('安装目录正被占用或无法写入，请稍后重试。', {cause: error});
+    throw pluginError('update.error.installLocked', undefined, {cause: error});
   }
   try { return await operation(); }
   finally { await rm(path, {force: true}); }
@@ -41,9 +42,9 @@ export async function stageAndReplace(root, version, populate) {
     await mkdir(next);
     await populate(next, stage);
     const pkg = JSON.parse(await readFile(join(next, 'package.json'), 'utf8'));
-    if (pkg.name !== 'agy-theme-pure' || pkg.version !== version) throw Error('更新包名称或版本不匹配');
-    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'settings.js', 'language.js', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'node_modules/ws/package.json']) {
-      if (!(await stat(join(next, name))).isFile()) throw Error('缺少运行文件：' + name);
+    if (pkg.name !== 'agy-theme-pure' || pkg.version !== version) throw pluginError('update.error.versionMismatch');
+    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'settings.js', 'language.js', 'i18n.mjs', 'en.json', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'node_modules/ws/package.json']) {
+      if (!(await stat(join(next, name))).isFile()) throw pluginError('update.error.missingFile', {name});
     }
     // Load the runtime imports and verify the entry point before replacing anything.
     await runFile(process.execPath, [join(next, 'theme.mjs'), '--help'], {cwd: next, timeout: 8000});

@@ -46,7 +46,7 @@ test('install, verify a bundled release and upgrade in place without losing pref
   };
   await assert.rejects(applyRelease(root, {...release, digest: 'sha256:' + '0'.repeat(64)}, download), /SHA-256/);
   await assert.rejects(applyRelease(root, release, async () => { throw Error('interrupted'); }), /interrupted/);
-  await assert.rejects(applyRelease(root, {...release, version: '100.0.0'}, download), /版本不匹配/);
+  await assert.rejects(applyRelease(root, {...release, version: '100.0.0'}, download), {messageId: 'update.error.versionMismatch'});
   assert.equal(JSON.parse(await readFile(pkgPath)).version, '0.0.0');
   assert.equal(await readFile(join(app, 'obsolete'), 'utf8'), 'old');
 
@@ -55,7 +55,7 @@ test('install, verify a bundled release and upgrade in place without losing pref
   assert.deepEqual((await readdir(root)).sort(), ['app', 'preferences.json']);
   assert.equal(await readFile(join(root, 'preferences.json'), 'utf8'), '{"locale":"en","time":3}');
   await assert.rejects(readFile(join(app, 'obsolete')), {code: 'ENOENT'});
-  await assert.rejects(applyRelease(root, release, download), /安装版本已经变化/);
+  await assert.rejects(applyRelease(root, release, download), {messageId: 'update.error.versionChanged'});
   const {stdout} = await runFile(process.execPath, [join(app, 'theme.mjs'), '--help'], {cwd: temp});
   assert.match(stdout, /no-launch/);
 });
