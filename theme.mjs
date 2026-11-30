@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Load the workbench theme and its local display-language preference.
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import {portFile, launchAntigravity, listenPipe, ensurePlatformAndNode, windows} from './platform.mjs';
+import {serveWindowsAgent, spawnWindowsAgent} from './windows-agent.mjs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import WebSocket from 'ws';
@@ -31,14 +31,14 @@ if (args.has('--help') || args.has('-h')) {
   ].join('\n'));
   process.exit(0);
 }
+ensurePlatformAndNode();
 const autoLaunch = !args.has('--no-launch');
 const watchFiles = !args.has('--no-watch');
 
-const profile = join(homedir(), 'Library', 'Application Support', 'Antigravity');
-const portFile = join(profile, 'DevToolsActivePort');
 const sessions = new Map();
 const readSessionUsage = createSessionUsageReader();
 let stopping = false;
+let restartAfterUpdate = false;
 let latestBands = null;
 const audioMeter = createAudioMeter(bands => {
   latestBands = bands;
@@ -84,7 +84,7 @@ async function handleUpdate(action, automatic = false) {
       setUpdate('installing', {version});
       await applyRelease(installRoot, candidate);
       setUpdate('restarting', {version});
-      // KeepAlive starts the updated entry point after this runner releases its lock.
+      restartAfterUpdate = windows;
       stop();
     }
   } catch (error) {
@@ -329,21 +329,31 @@ async function bundle() {
   return {version, source};
 }
 
-const reopenGuard = managed
+const reopenGuard = managed && !windows
   ? createReopenGuard(preferenceDir, { onReopened: () => { launchedHere = true; } })
   : null;
 function stop() { stopping = true; scheduleUpdates(false); reopenGuard?.stop(); }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
-if (process.platform !== 'darwin') throw Error('当前版本适配 macOS Antigravity');
-await acquireLock();
+let closeRunner;
+if (windows) {
+  try { closeRunner = await listenPipe(preferenceDir, 'runner', socket => socket.destroy()); }
+  catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    throw Error('已有主题加载器运行中。开发调试前可用 node install.mjs stop 暂停后台服务。');
+  }
+  await writeFile(pidFile, String(process.pid));
+} else {
+  await acquireLock();
+}
 let launchedHere = false;
+let closeAgent;
 if (autoLaunch) {
   try { await pages(); } catch {
-    const open = spawnSync('/usr/bin/open', ['-a', 'Antigravity', '--args', '--remote-debugging-port=0']);
-    if (open.status !== 0) {
+    try { await launchAntigravity(); } catch (error) {
       await releaseLock();
-      throw Error('无法打开 Antigravity');
+      await closeRunner?.();
+      throw error;
     }
     launchedHere = true;
   }
@@ -354,6 +364,7 @@ function report(message) {
   status = message;
 }
 try {
+  if (managed && windows) closeAgent = await serveWindowsAgent(stop, () => { launchedHere = true; });
   scheduleUpdates(preference.autoCheckUpdates);
   while (!stopping) {
     try {
@@ -429,4 +440,7 @@ try {
   }));
   await saving;
   await releaseLock();
+  await closeRunner?.();
+  await closeAgent?.();
+  if (restartAfterUpdate) await spawnWindowsAgent();
 }

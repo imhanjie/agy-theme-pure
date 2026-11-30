@@ -1,11 +1,18 @@
 import {spawnSync} from 'node:child_process';
+import {powershell, windows} from './platform.mjs';
 import palettes from './palettes.json' with {type: 'json'};
 
-// Read the first macOS UI language, independently of the shell or LaunchAgent's locale.
-export function systemDefaultLocale(appleLanguages = spawnSync('/usr/bin/defaults', ['read', '-g', 'AppleLanguages'], {
-  encoding: 'utf8', timeout: 2000
-}).stdout) {
-  const first = appleLanguages?.match(/^\s*\(\s*"?([\w-]+)/)?.[1] ?? '';
+function preferredLanguages() {
+  if (windows) {
+    const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', '(Get-UICulture).Name'],
+      {encoding: 'utf8', timeout: 2000, windowsHide: true});
+    return result.stdout?.trim() || Intl.DateTimeFormat().resolvedOptions().locale;
+  }
+  return spawnSync('/usr/bin/defaults', ['read', '-g', 'AppleLanguages'], {encoding: 'utf8', timeout: 2000}).stdout;
+}
+
+export function systemDefaultLocale(preferred = preferredLanguages()) {
+  const first = preferred?.match(/^\s*\(\s*"?([\w-]+)/)?.[1] ?? preferred ?? '';
   const [language, ...parts] = first.toLowerCase().split(/[-_]/);
   if (language === 'ja' || language === 'ko') return language;
   if (!['zh', 'yue', 'cmn'].includes(language)) return 'en';

@@ -5,12 +5,18 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createAudioMeter} from '../audio-meter.mjs';
+import {createAudioMeter, compileWindowsMeter} from '../audio-meter.mjs';
 import {runFile} from '../deployment.mjs';
 
 test('each input frequency animates its band and silence restores zero', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'agy-spectrum-'));
   t.after(() => rm(temp, {recursive: true, force: true}));
+  if (process.platform === 'win32') {
+    const bin = join(temp, 'check.exe');
+    await compileWindowsMeter(bin, ['/main:CheckSpectrum', fileURLToPath(new URL('audio-spectrum.cs', import.meta.url))]);
+    await runFile(bin, []);
+    return;
+  }
   const bin = join(temp, 'check');
   await runFile('/usr/bin/xcrun', ['clang', '-fobjc-arc', '-O2', '-mmacosx-version-min=14.2',
     '-framework', 'Foundation', '-framework', 'CoreAudio', '-framework', 'Accelerate',
@@ -21,8 +27,9 @@ test('each input frequency animates its band and silence restores zero', async t
 test('the meter runs only when enabled and needed, ignoring cancelled starts', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'agy-meter-'));
   t.after(() => rm(temp, {recursive: true, force: true}));
-  const bin = join(temp, 'fake-meter');
-  await writeFile(bin, '#!/bin/sh\necho "10 20 30 40 50 60 70 80"\nexec /bin/sleep 20\n', {mode: 0o700});
+  const fixture = join(temp, 'fake-meter.cjs');
+  await writeFile(fixture, "console.log('10 20 30 40 50 60 70 80'); setInterval(() => {}, 1000)");
+  const bin = [process.execPath, fixture];
   let starts = 0, resolve;
   const frames = [];
   const meter = createAudioMeter(frame => frames.push(frame), () => {

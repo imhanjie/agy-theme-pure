@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import {windows, portFile, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion} from './platform.mjs';
+import {windowsLog, startupLink, installWindowsShortcuts, removeWindowsShortcuts, startWindowsAgent, stopWindowsAgent, queryAgent} from './windows-agent.mjs';
 import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
 import {locales, readCatalog} from './i18n.mjs';
 import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
@@ -23,18 +25,10 @@ const preferenceFile = preferencesPath;
 const pidFile = join(preferenceDir, 'runner.pid');
 const launchAgentsDir = join(homedir(), 'Library', 'LaunchAgents');
 const plistPath = join(launchAgentsDir, `${SERVICE_LABEL}.plist`);
-const logFile = join(homedir(), 'Library', 'Logs', 'agy-theme-pure.log');
-const portFile = join(homedir(), 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort');
+const serviceFile = windows ? startupLink : plistPath;
+const logFile = windows ? windowsLog : join(homedir(), 'Library', 'Logs', 'agy-theme-pure.log');
 
-export function parseNodeVersion(version = process.versions.node) {
-  const [major = 0, minor = 0, patch = 0] = String(version).replace(/^v/, '').split('.').map(Number);
-  return { major, minor, patch };
-}
-
-export function isSupportedNodeVersion(version = process.versions.node) {
-  const { major, minor } = parseNodeVersion(version);
-  return major > 20 || (major === 20 && minor >= 19);
-}
+export {parseNodeVersion, isSupportedNodeVersion} from './platform.mjs';
 
 export function escapeXml(value) {
   return String(value)
@@ -123,6 +117,7 @@ function isLaunchAgentLoaded() {
 }
 
 function detectAntigravityApp() {
+  if (windows) return windowsAppInfo();
   const candidates = [
     '/Applications/Antigravity.app',
     join(homedir(), 'Applications', 'Antigravity.app')
@@ -166,43 +161,38 @@ async function probeDebugPages() {
   }
 }
 
-function ensureMacAndNode() {
-  if (process.platform !== 'darwin') {
-    throw Error('当前版本仅适配 macOS Antigravity。');
-  }
-  if (!isSupportedNodeVersion()) {
-    throw Error(`需要 Node.js 20.19 或更高版本，当前版本为 v${process.versions.node}。`);
-  }
-}
-
 function ensureDependencies() {
   const wsPkg = join(projectDir, 'node_modules', 'ws', 'package.json');
   if (fileExists(wsPkg)) return;
   console.log('未检测到依赖 ws，正在运行 npm ci…');
-  const install = spawnSync('npm', ['ci'], { cwd: projectDir, stdio: 'inherit' });
+  const npmCli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  const install = windows && fileExists(npmCli)
+    ? spawnSync(process.execPath, [npmCli, 'ci'], {cwd: projectDir, stdio: 'inherit'})
+    : spawnSync(windows ? 'cmd.exe' : 'npm', windows ? ['/d', '/c', 'npm.cmd ci'] : ['ci'], {cwd: projectDir, stdio: 'inherit'});
   if (install.status !== 0) {
     throw Error('依赖安装失败，请手动执行 npm ci 后重试。');
   }
 }
 
-function launchAntigravity() {
-  const open = spawnSync('/usr/bin/open', ['-a', 'Antigravity', '--args', '--remote-debugging-port=0']);
-  if (open.status !== 0) {
-    throw Error('无法打开 Antigravity，请确认已将其安装在 /Applications/Antigravity.app。');
-  }
-}
-
 async function cmdInstall(flags) {
-  ensureMacAndNode();
   ensureDependencies();
-  const domain = guiDomain();
   const existingPid = await readActivePid() || await readActivePid(join(legacyDir, 'runner.pid'));
-  if (existingPid && !isLaunchAgentLoaded()) {
+  if (existingPid && !(windows ? await queryAgent() : isLaunchAgentLoaded())) {
     throw Error(`检测到前台实例正在运行（PID ${existingPid}），请先按 Ctrl+C 停止前台进程后再安装后台服务。`);
   }
 
   await migratePreferences();
   await installFromSource(projectDir);
+  if (windows) {
+    await stopWindowsAgent();
+    await installWindowsShortcuts();
+    await startWindowsAgent();
+    console.log('已安装后台服务，下次可从开始菜单打开 Antigravity (Pure)。');
+    console.log('运行日志：' + logFile);
+    if (flags.has('--launch')) await cmdLaunch();
+    return;
+  }
+  const domain = guiDomain();
   await mkdir(launchAgentsDir, { recursive: true });
   await mkdir(dirname(logFile), { recursive: true });
   await writeFile(plistPath, renderLaunchAgentPlist(), { mode: 0o644 });
@@ -224,7 +214,7 @@ async function cmdInstall(flags) {
   console.log(`运行日志：${logFile}`);
 
   if (flags.has('--launch')) {
-    launchAntigravity();
+    await launchAntigravity();
     console.log('已通过调试模式启动 Antigravity。');
   } else {
     console.log('');
@@ -236,16 +226,20 @@ async function cmdInstall(flags) {
 }
 
 async function cmdUninstall(flags) {
-  ensureMacAndNode();
-  const domain = guiDomain();
-  const unloaded = spawnSync('/bin/launchctl', ['bootout', `${domain}/${SERVICE_LABEL}`], { stdio: 'ignore' });
-  if (fileExists(plistPath)) {
-    await unlink(plistPath);
-    console.log(`已移除后台服务配置：${plistPath}`);
-  } else if (unloaded.status === 0) {
-    console.log(`已停止后台服务（${SERVICE_LABEL}）。`);
+  if (windows) {
+    await stopWindowsAgent();
+    await removeWindowsShortcuts();
   } else {
-    console.log('未检测到已安装的后台服务。');
+    const domain = guiDomain();
+    const unloaded = spawnSync('/bin/launchctl', ['bootout', `${domain}/${SERVICE_LABEL}`], { stdio: 'ignore' });
+    if (fileExists(plistPath)) {
+      await unlink(plistPath);
+      console.log(`已移除后台服务配置：${plistPath}`);
+    } else if (unloaded.status === 0) {
+      console.log(`已停止后台服务（${SERVICE_LABEL}）。`);
+    } else {
+      console.log('未检测到已安装的后台服务。');
+    }
   }
 
   await rm(appDir, {recursive: true, force: true});
@@ -261,18 +255,22 @@ async function cmdUninstall(flags) {
 }
 
 async function cmdLaunch() {
-  ensureMacAndNode();
-  const loaded = isLaunchAgentLoaded();
+  ensurePlatformAndNode();
+  const loaded = windows ? await queryAgent() : isLaunchAgentLoaded();
   const pid = await readActivePid();
-  launchAntigravity();
+  if (windows && fileExists(startupLink)) {
+    if (!loaded && !pid) await startWindowsAgent();
+    if (!(await probeDebugPages()).ok) await queryAgent('expect-launch');
+  }
+  await launchAntigravity();
   console.log('已通过调试模式启动 Antigravity。');
-  if (!loaded && !pid) {
+  if (!loaded && !pid && !(windows && fileExists(startupLink))) {
     console.log('提示：当前未检测到运行中的主题加载器。你可以运行 `node install.mjs install` 安装后台服务，或运行 `npm start` 前台加载。');
   }
 }
 
 function cmdStart(rawArgs) {
-  ensureMacAndNode();
+  ensurePlatformAndNode();
   ensureDependencies();
   const child = spawn(process.execPath, [themeEntry, ...rawArgs], {
     cwd: projectDir,
@@ -285,8 +283,8 @@ function cmdStart(rawArgs) {
 }
 
 async function cmdStatus() {
-  const plistInstalled = fileExists(plistPath);
-  const loaded = isLaunchAgentLoaded();
+  const serviceInstalled = fileExists(serviceFile);
+  const loaded = windows ? await queryAgent() : isLaunchAgentLoaded();
   const pid = await readActivePid();
   const debug = await probeDebugPages();
   let locale;
@@ -295,7 +293,7 @@ async function cmdStatus() {
   } catch { /* default */ }
   locale ??= systemDefaultLocale() + '（系统默认）';
 
-  console.log(`后台服务文件：${plistInstalled ? `已安装 (${plistPath})` : '未安装'}`);
+  console.log(`后台服务文件：${serviceInstalled ? `已安装 (${serviceFile})` : '未安装'}`);
   console.log(`后台服务状态：${loaded ? '运行中' : '未运行'}`);
   console.log(`加载器进程：  ${pid ? `运行中 (PID ${pid})` : '未运行'}`);
   console.log(`界面语言偏好：${locale}`);
@@ -308,11 +306,11 @@ async function cmdDoctor() {
   const warn = msg => console.log(`⚠ ${msg}`);
   const fail = msg => { hasError = true; console.log(`✗ ${msg}`); };
 
-  if (process.platform === 'darwin') ok(`操作系统：macOS (${process.arch})`);
-  else fail(`操作系统不受支持：${process.platform}（当前仅适配 macOS）`);
+  if (windows || process.platform === 'darwin') ok(`操作系统：${windows ? 'Windows' : 'macOS'} (${process.arch})`);
+  else fail(`操作系统不受支持：${process.platform}（支持 Windows 和 macOS）`);
 
   if (isSupportedNodeVersion()) ok(`Node.js：v${process.versions.node}`);
-  else fail(`Node.js 版本过低：v${process.versions.node}（需要 >= 20.19）`);
+  else fail(`Node.js 版本过低：v${process.versions.node}（需要 >= ${windows ? '22.13' : '20.19'}）`);
 
   const wsPkg = join(projectDir, 'node_modules', 'ws', 'package.json');
   if (fileExists(wsPkg)) {
@@ -322,7 +320,7 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['deployment.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
+  const requiredFiles = ['deployment.mjs', 'platform.mjs', 'windows-agent.mjs', 'session-usage.mjs', 'audio-meter.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {
@@ -340,7 +338,7 @@ async function cmdDoctor() {
 
   const app = detectAntigravityApp();
   if (!app) {
-    warn('未在 /Applications 或 ~/Applications 检测到 Antigravity.app');
+    warn(windows ? '找不到 Antigravity.exe，请检查 AGY_APP_PATH 或安装位置' : '未在 /Applications 或 ~/Applications 检测到 Antigravity.app');
   } else if (VERIFIED_APP_VERSIONS.includes(app.version)) {
     ok(`Antigravity：v${app.version}（已验证版本，${app.appPath}）`);
   } else if (app.version) {
@@ -350,10 +348,10 @@ async function cmdDoctor() {
   }
 
   const pid = await readActivePid();
-  const loaded = isLaunchAgentLoaded();
+  const loaded = windows ? await queryAgent() : isLaunchAgentLoaded();
   if (loaded && pid) ok(`后台服务运行正常（PID ${pid}）`);
   else if (pid) ok(`前台加载器运行中（PID ${pid}）`);
-  else if (fileExists(plistPath)) warn('后台服务已安装但未运行，可重新执行 node install.mjs install');
+  else if (fileExists(serviceFile)) warn('后台服务已安装但未运行，可重新执行 node install.mjs install');
   else warn('主题加载器未运行（可运行 npm start 或 node install.mjs install）');
 
   const debug = await probeDebugPages();
@@ -383,15 +381,16 @@ async function cmdDoctor() {
 
 function printHelp() {
   console.log([
-    'agy-theme-pure 管理工具（macOS Antigravity 明暗主题与多语言界面）',
+    'agy-theme-pure 管理工具（Windows / macOS Antigravity 明暗主题与多语言界面）',
     '',
     '用法：node install.mjs <命令> [选项]',
     '',
     '命令：',
-    '  install [--launch]   安装并启动 macOS 后台监听服务（LaunchAgent），可选立即打开应用',
+    '  install [--launch]   安装并启动 当前用户的后台监听服务，可选立即打开应用',
     '  uninstall [--purge]  停止并移除后台监听服务（加 --purge 一并清理插件偏好和日志）',
     '  launch               以调试模式启动 Antigravity（配合后台服务使用）',
     '  start                前台运行并监听文件热更新（等同 npm start，按 Ctrl+C 还原）',
+    ...(windows ? ['  stop / agent         暂停 / 恢复 Windows 后台监听服务'] : []),
     '  status               查看后台服务、进程与工作台连接状态',
     '  doctor               一键检查 Node、依赖、Antigravity 版本与调试连接',
     '  help                 显示本帮助信息'
@@ -402,8 +401,15 @@ async function main() {
   const [command = 'help', ...rest] = process.argv.slice(2);
   const flags = new Set(rest);
   switch (command) {
-    case 'install': await withInstallLock(() => cmdInstall(flags)); break;
-    case 'uninstall': await withInstallLock(() => cmdUninstall(flags)); break;
+    case 'install': ensurePlatformAndNode(); await withInstallLock(() => cmdInstall(flags)); break;
+    case 'uninstall': ensurePlatformAndNode(); await withInstallLock(() => cmdUninstall(flags)); break;
+    case 'stop':
+      if (!windows) throw Error('macOS 开发调试请使用 launchctl bootout。');
+      await stopWindowsAgent(); break;
+    case 'agent':
+      if (!windows) throw Error('此命令仅用于 Windows 登录启动项');
+      ensurePlatformAndNode();
+      await startWindowsAgent(); break;
     case 'launch': await cmdLaunch(); break;
     case 'start': cmdStart(rest); break;
     case 'status': await cmdStatus(); break;

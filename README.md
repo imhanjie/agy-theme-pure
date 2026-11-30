@@ -1,6 +1,6 @@
 # agy-theme-pure
 
-为 macOS 上的 Antigravity 提供六套明暗配色、多语言界面、订阅额度和会话用量统计。当前适配 **Antigravity 2.36.0**。
+为 Windows 和 macOS 上的 Antigravity 提供六套明暗配色、多语言界面、订阅额度和会话用量统计。当前适配 **Antigravity 2.36.0**。
 
 ![深色主题预览](docs/preview-dark.png)
 
@@ -17,7 +17,26 @@
 
 ## 安装与使用
 
-环境要求：**macOS**、**Node.js >= 20.19**。首次安装前请先正常退出 Antigravity。
+### Windows 安装（PowerShell）
+
+先安装 Antigravity 和 **Node.js 22.13 或更高版本**，然后正常退出 Antigravity。使用便携版 Node.js 时，将包含 `node.exe` 和 `npm.cmd` 的目录加入当前 PowerShell 的 `PATH`，并保留该目录供后台服务使用。
+
+在 PowerShell 中运行以下命令。如果已经下载并解压了项目源码，直接在含有 `install.mjs` 的目录运行最后两行即可。
+
+```powershell
+git clone https://github.com/imhanjie/agy-theme-pure.git
+cd agy-theme-pure
+npm.cmd ci
+node install.mjs install --launch
+```
+
+安装完成后会自动打开工作台。进入 **设置 → Pure 主题设置** 即可切换配色和语言。以后从**开始菜单 → Antigravity (Pure)** 启动，后台加载器会随用户登录启动。如果已从原版图标打开应用，先正常退出，再从 Pure 入口打开。
+
+如果 Antigravity 装在自定义目录，在执行安装命令前设置 `$env:AGY_APP_PATH = 'D:\Apps\Antigravity\Antigravity.exe'`，将示例路径换成实际位置。若主题没有出现，在项目目录运行 `node install.mjs doctor` 查看工作台连接状态。
+
+### macOS 安装
+
+先安装 **Node.js 20.19 或更高版本**，并正常退出 Antigravity。
 
 ```sh
 git clone https://github.com/imhanjie/agy-theme-pure.git
@@ -26,11 +45,11 @@ npm ci
 node install.mjs install --launch
 ```
 
-安装器将程序和运行依赖复制到 `~/.gemini/antigravity/agy-theme-pure/app/`，后台服务从这个固定目录启动。首次安装会导入旧偏好。安装完成后可以移走源码目录，管理命令也可以通过 `node ~/.gemini/antigravity/agy-theme-pure/app/install.mjs` 调用。
-
-之后直接从 Dock 或 Finder 打开 Antigravity 即可。后台服务在启动后的前 12 秒内检测到需要加载主题时，会自动正常退出并重新打开一次，无需点击「重新打开」。用 `npm run launch` 启动可直接加载主题。
+之后可以从 Dock 或 Finder 打开 Antigravity。后台服务在启动后的前 12 秒内检测到需要加载主题时，会自动正常退出并重新打开一次。用 `npm run launch` 启动可直接加载主题。
 
 ### 常用命令
+
+两个平台的安装器都会将程序和依赖复制到用户主目录下的 `.gemini/antigravity/agy-theme-pure/app/`，并在首次安装时导入旧偏好。以下命令可以在源码目录或已安装的 `app` 目录运行。如果移走了源码，仍可在 `app` 目录运行管理命令。
 
 | 场景 | 命令 |
 | :--- | :--- |
@@ -41,7 +60,16 @@ node install.mjs install --launch
 
 ## 本地开发调试
 
-在仓库根目录操作，首次开发先运行 `npm ci`。如果正式版后台服务正在运行，先暂停它，再启动开发版：
+在仓库根目录操作，首次开发先运行 `npm ci`。如果正式版后台服务正在运行，先暂停它，再启动开发版。
+
+**Windows（PowerShell）**
+
+```powershell
+node install.mjs stop
+npm.cmd start
+```
+
+**macOS**
 
 ```sh
 # 仅在正式版后台服务运行时执行
@@ -56,7 +84,7 @@ npm start
 
 新增配色时，在 [palettes.json](./palettes.json) 复制一条现有配置，换一个唯一的标识，填写各语言的名称和配色值。颜色数组按浅色、深色排列，`colors.canvas` 同时用于会话区和原生外观选择器。保存后即可在插件设置中切换。
 
-调试结束后按 `Ctrl+C`，等进程退出。要恢复之前安装的正式版，运行：
+调试结束后按 `Ctrl+C`，等进程退出。Windows 运行 `node install.mjs agent` 恢复之前安装的正式版。macOS 运行以下命令。
 
 ```sh
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.agy-theme-pure.agent.plist"
@@ -66,11 +94,11 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.agy-theme-pur
 
 ## 插件设置
 
-打开 Antigravity 设置，在左侧选择 **Pure 主题设置**。首次使用时，插件根据 macOS 的首选语言选择界面语言：简体中文、繁体中文、日语和韩语系统默认使用对应语言，其他语言默认英文。手动选择后，重启和升级都会沿用。这里也可以切换 macOS 字体平滑和配色方案。设置即时生效并保存在本机。
+打开 Antigravity 设置，在左侧选择 **Pure 主题设置**。首次使用时，插件根据系统语言选择界面语言：简体中文、繁体中文、日语和韩语系统默认使用对应语言，其他语言默认英文。手动选择后，重启和升级都会沿用。这里也可以切换 macOS 字体平滑和配色方案。设置即时生效并保存在本机。
 
 「输入框动效」默认开启，在当前会话处理消息时点亮输入框边缘。
 
-「音频可视化」默认关闭。开启后，播放音乐时会话左侧的刻度随频谱伸缩。首次使用请按 macOS 提示允许系统音频录制。音频仅在本机内存中分析，插件只向窗口传递八个频段的强度。此功能需要 macOS 14.2 或更新版本，源码安装首次启用时需要 Xcode 命令行工具。系统开启「减少动态效果」时轨道保持静止。
+「音频可视化」默认关闭。开启后，播放音乐时会话左侧的刻度随频谱伸缩。Windows 使用默认播放设备的 WASAPI 回环音频，首次启用时使用系统 .NET Framework 编译音频组件。macOS 首次使用请按提示允许系统音频录制。音频仅在本机内存中分析，插件只向窗口传递八个频段的强度。macOS 需要 14.2 或更新版本，源码安装首次启用时需要 Xcode 命令行工具。系统开启「减少动态效果」时轨道保持静止。
 
 插件默认在加载时和此后每小时检查一次 GitHub 正式版，可在主题设置里关闭自动检查或手动检查。发现新版后，头像和头像菜单内的「主题设置」会显示红点。发现新版后可查看更新说明，并在正式安装版中点「立即更新」。插件校验发布包的 SHA-256 和版本，替换 `app/` 后重启后台服务并重新连接窗口。仅保留当前版本。若替换中断或新版启动失败，可重新执行首次安装命令修复。开发模式从源码运行，只提供检查更新。
 
@@ -80,7 +108,7 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.agy-theme-pur
 
 - 连接到已打开的窗口时，刷新一次窗口即可使深色预设与右键菜单翻译生效；macOS 系统自带菜单栏和文件对话框仍跟随系统语言。
 - 原生深色背景色可在「设置 → 外观 → 深色主题 → 背景色」单独微调；若 Antigravity 升级后部分补丁未生效，可运行 `npm run doctor` 并附带输出提 Issue。
-- 本地偏好与服务日志位于 `~/.gemini/antigravity/agy-theme-pure/preferences.json` 与 `~/Library/Logs/agy-theme-pure.log`。
+- 本地偏好位于 `~/.gemini/antigravity/agy-theme-pure/preferences.json`。Windows 后台服务日志在同目录的 `agy-theme-pure.log`，macOS 日志位于 `~/Library/Logs/agy-theme-pure.log`。
 
 ## 致谢
 

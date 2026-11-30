@@ -15,7 +15,12 @@ function metadata(input, write, read) {
 test('session cache rate weights all generations by prompt tokens, including cache writes', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'agy-usage-'));
   t.after(() => rm(dir, {recursive:true, force:true}));
-  const sql = statement => execFileSync('/usr/bin/sqlite3', [join(dir, id + '.db'), statement]);
+  const dbPath = join(dir, id + '.db');
+  const sql = statement => process.platform === 'win32'
+    ? execFileSync(process.execPath, ['--experimental-sqlite', '-e',
+      "const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]); db.exec(process.argv[2]); db.close()",
+      dbPath, statement], {stdio: 'ignore'})
+    : execFileSync('/usr/bin/sqlite3', [dbPath, statement]);
   const insert = (idx, input, write, read) => {
     const data = Buffer.concat([metadata(input, write, read), Buffer.from([16, idx])]);
     sql(`INSERT OR REPLACE INTO gen_metadata VALUES(${idx}, X'${data.toString('hex')}')`);

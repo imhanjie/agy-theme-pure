@@ -100,6 +100,11 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
       'build-error': t('audio.buildError'),
       starting: t('audio.starting')
     };
+    if (/^Win/.test(navigator.platform)) {
+      hint.starting = t('audio.windowsStarting');
+      hint.unavailable = t('audio.windowsUnavailable');
+      hint['build-error'] = t('audio.windowsBuildError');
+    }
     view.audioHint.textContent = (audioVisualizer && hint[audioStatus]) ||
       t('audio.description');
     for (const option of view.palette.options) option.textContent = palettes[option.value].label[locale];
@@ -205,6 +210,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     audio.addEventListener('change', () => save({audioVisualizer: audio.checked}));
     const language = page.querySelector('#agy-interface-language');
     const smoothing = page.querySelector('#agy-font-smoothing');
+    if (/^Win/.test(navigator.platform)) smoothing.closest('.agy-setting').style.display = 'none';
     const palette = page.querySelector('#agy-color-palette');
     for (const id of Object.keys(palettes)) palette.add(new Option(palettes[id].label.en, id));
     const glow = page.querySelector('#agy-composer-glow');

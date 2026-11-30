@@ -1,7 +1,7 @@
 {
   "name": "agy-theme-pure",
   "version": "0.5.0",
-  "description": "macOS Antigravity 桌面工作台明暗主题（Codex 风格）与多语言界面本地化加载器",
+  "description": "macOS 与 Windows Antigravity 桌面工作台明暗主题与多语言界面本地化加载器",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,8 @@
     "url": "https://github.com/imhanjie/agy-theme-pure/issues"
   },
   "os": [
-    "darwin"
+    "darwin",
+    "win32"
   ],
   "engines": {
     "node": ">=20.19"
@@ -34,6 +35,8 @@
   "files": [
     "theme.mjs",
     "install.mjs",
+    "platform.mjs",
+    "windows-agent.mjs",
     "deployment.mjs",
     "updater.mjs",
     "preferences.mjs",
@@ -53,6 +56,7 @@
     "ko.json",
     "audio-meter.mjs",
     "audio-meter.m",
+    "audio-meter.cs",
     "audio-meter.plist",
     "audio-meter",
     "session-usage.mjs"

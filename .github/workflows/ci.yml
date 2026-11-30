@@ -7,10 +7,16 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        node-version: [20.19, 22]
+        os: [macos-latest]
+        node-version: ['20.19', 22]
+        include:
+          - os: windows-latest
+            node-version: '22.13'
+          - os: windows-latest
+            node-version: 24
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

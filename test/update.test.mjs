@@ -53,7 +53,8 @@ test('install, verify a bundled release and upgrade in place without losing pref
   await writeFile(pkgPath, JSON.stringify(pkg));
   await writeFile(join(app, 'obsolete'), 'old');
 
-  await runFile('npm', ['pack', '--ignore-scripts', '--cache', join(temp, 'cache'), '--pack-destination', temp], {cwd: source});
+  const npm = process.env.npm_execpath;
+  await runFile(npm ? process.execPath : 'npm', [...(npm ? [npm] : []), 'pack', '--ignore-scripts', '--cache', join(temp, 'cache'), '--pack-destination', temp], {cwd: source});
   const name = 'agy-theme-pure-' + version + '.tgz';
   const bytes = await readFile(join(temp, name));
   const asset = {name, size: bytes.length, digest: 'sha256:' + createHash('sha256').update(bytes).digest('hex')};

@@ -10,11 +10,18 @@ import {promisify} from 'node:util';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
-const source = join(here, 'audio-meter.m');
+const windows = process.platform === 'win32';
+const source = join(here, windows ? 'audio-meter.cs' : 'audio-meter.m');
 const plist = join(here, 'audio-meter.plist');
 const bundled = join(here, 'audio-meter');
 
+export async function compileWindowsMeter(output, extraArgs = []) {
+  const compiler = join(process.env.SystemRoot, 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe');
+  await run(compiler, ['/nologo', '/optimize+', '/target:exe', '/out:' + output, ...extraArgs, source], {windowsHide: true});
+}
+
 async function build(output, archFlags) {
+  if (windows) return compileWindowsMeter(output);
   // Pass the plist path as its own argument so paths with commas work as well.
   await run('/usr/bin/xcrun', ['clang', '-fobjc-arc', '-O2', '-mmacosx-version-min=14.2', ...archFlags,
     '-framework', 'Foundation', '-framework', 'CoreAudio', '-framework', 'Accelerate',
@@ -23,11 +30,13 @@ async function build(output, archFlags) {
 }
 
 async function executable() {
-  try { await access(bundled, constants.X_OK); return bundled; }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const key = createHash('sha256').update(await readFile(source)).update(await readFile(plist)).update(process.arch).digest('hex');
-  const directory = join(homedir(), 'Library', 'Caches', 'agy-theme-pure', 'audio');
-  const binary = join(directory, key);
+  if (!windows) {
+    try { await access(bundled, constants.X_OK); return bundled; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  const key = createHash('sha256').update(await readFile(source)).update(windows ? '' : await readFile(plist)).update(process.arch).digest('hex');
+  const directory = windows ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'agy-theme-pure', 'audio') : join(homedir(), 'Library', 'Caches', 'agy-theme-pure', 'audio');
+  const binary = join(directory, windows ? key + '.exe' : key);
   try { await access(binary, constants.X_OK); return binary; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   await mkdir(directory, {recursive: true, mode: 0o700});
@@ -43,10 +52,11 @@ export function createAudioMeter(onFrame, resolveBinary = executable) {
   async function start(ticket) {
     try {
       const [major, minor] = release().split('.').map(Number);
-      if (major < 23 || (major === 23 && minor < 2)) { status = 'unsupported'; failed = true; return; }
-      const binary = await resolveBinary();
+      if (!windows && (major < 23 || (major === 23 && minor < 2))) { status = 'unsupported'; failed = true; return; }
+      const executable = await resolveBinary();
+      const [binary, ...args] = Array.isArray(executable) ? executable : [executable];
       if (ticket !== generation) return;
-      const process = spawn(binary, [], {stdio: ['ignore', 'pipe', 'ignore']});
+      const process = spawn(binary, args, {stdio: [windows ? 'pipe' : 'ignore', 'pipe', 'ignore'], windowsHide: true});
       child = process;
       const lines = createInterface({input: process.stdout});
       lines.on('line', line => {
@@ -90,5 +100,6 @@ export function createAudioMeter(onFrame, resolveBinary = executable) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--build') {
-  await build(bundled, ['-arch', 'arm64', '-arch', 'x86_64']);
+  if (windows) await executable();
+  else await build(bundled, ['-arch', 'arm64', '-arch', 'x86_64']);
 }

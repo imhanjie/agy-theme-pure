@@ -12,7 +12,7 @@ function mountSidebar(css, version, localize) {
   style.id = 'agy-pure-sidebar-style';
   style.textContent = css;
   document.head.append(style);
-  root.setAttribute('data-agy-pure-sidebar', '');
+  root.setAttribute('data-agy-pure-sidebar', /^Win/.test(navigator.platform) ? 'windows' : '');
   if (!nav) {
     globalThis.__agyPureSidebar = {nav, version, remove() {
       style.remove();

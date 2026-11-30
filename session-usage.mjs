@@ -102,9 +102,15 @@ export function generationUsage(bytes, answerStep = null) {
 }
 
 async function readTotals(path, answerStep) {
-  // macOS ships sqlite3. Stream rows so Node 20 also works without a native dependency.
-  const child = spawn('/usr/bin/sqlite3', ['-readonly', '-batch', '-noheader', '-init', '/dev/null', path,
-    'SELECT hex(data) FROM gen_metadata ORDER BY idx'], {stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000});
+  const sql = 'SELECT hex(data) FROM gen_metadata ORDER BY idx';
+  // Stream the query in a child so large sessions never block the theme loader.
+  const windows = process.platform === 'win32';
+  const args = windows ? ['--experimental-sqlite', '--input-type=module', '-e',
+    "import {DatabaseSync} from 'node:sqlite'; const db = new DatabaseSync(process.argv[1], {readOnly:true});" +
+    "for (const row of db.prepare(process.argv[2]).iterate()) console.log(row['hex(data)']); db.close();",
+    path, sql] : ['-readonly', '-batch', '-noheader', '-init', '/dev/null', path, sql];
+  const child = spawn(windows ? process.execPath : '/usr/bin/sqlite3', args,
+    {stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000, windowsHide: true});
   const done = new Promise(resolve => {
     child.once('error', () => resolve(false));
     child.once('close', code => resolve(code === 0));

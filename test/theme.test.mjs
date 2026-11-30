@@ -104,11 +104,17 @@ test('patchWorkbenchScript leaves unmatched or duplicated fragments untouched', 
 });
 
 test('isSupportedNodeVersion enforces Node >= 20.19', () => {
-  assert.equal(isSupportedNodeVersion('20.18.9'), false);
-  assert.equal(isSupportedNodeVersion('18.20.0'), false);
-  assert.equal(isSupportedNodeVersion('20.19.0'), true);
-  assert.equal(isSupportedNodeVersion('20.20.2'), true);
-  assert.equal(isSupportedNodeVersion('22.0.0'), true);
+  assert.equal(isSupportedNodeVersion('20.18.9', 'darwin'), false);
+  assert.equal(isSupportedNodeVersion('18.20.0', 'darwin'), false);
+  assert.equal(isSupportedNodeVersion('20.19.0', 'darwin'), true);
+  assert.equal(isSupportedNodeVersion('20.20.2', 'darwin'), true);
+  assert.equal(isSupportedNodeVersion('22.0.0', 'darwin'), true);
+});
+
+test('Windows supports the bundled SQLite reader from Node 22.13', () => {
+  assert.equal(isSupportedNodeVersion('22.12.0', 'win32'), false);
+  assert.equal(isSupportedNodeVersion('22.13.0', 'win32'), true);
+  assert.equal(systemDefaultLocale('zh-Hant-HK'), 'zh-TW');
 });
 
 test('renderLaunchAgentPlist escapes XML characters safely', () => {

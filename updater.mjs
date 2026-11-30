@@ -72,12 +72,12 @@ export async function applyRelease(root, release, request = fetch) {
       const archive = join(stage, 'release.tgz');
       await writeFile(archive, buffer);
       // npm pack puts regular files under package/. Reject links and special entries.
-      const tar = (...args) => runFile('/usr/bin/tar', args, {timeout: 15000});
+      const tar = (...args) => runFile(process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar', args, {timeout: 15000, windowsHide: true});
       const {stdout: names} = await tar('-tzf', archive);
       const {stdout: types} = await tar('-tvzf', archive);
-      if (!names.trimEnd().split('\n').every(name => /^package\/(?:[\w.@-]+\/)*[\w.@-]+\/?$/.test(name) &&
+      if (!names.trimEnd().split(/\r?\n/).every(name => /^package\/(?:[\w.@-]+\/)*[\w.@-]+\/?$/.test(name) &&
           !name.split('/').some(part => part === '.' || part === '..')) ||
-          !types.trimEnd().split('\n').every(line => /^[-d]/.test(line))) throw pluginError('update.error.invalidArchive');
+          !types.trimEnd().split(/\r?\n/).every(line => /^[-d]/.test(line))) throw pluginError('update.error.invalidArchive');
       await tar('-xzf', archive, '-C', next, '--strip-components', '1', '--no-same-owner', '--no-same-permissions');
     });
   }, root);
