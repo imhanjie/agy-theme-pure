@@ -70,7 +70,7 @@ export async function installWindowsShortcuts() {
   await mkdir(dirname(startupLink), {recursive: true});
   const quote = path => "'" + path.replaceAll("'", "''") + "'";
   for (const [link, command] of [[startupLink, 'agent'], [launchLink, 'launch']]) {
-    const appOverride = command === 'launch' && process.env.AGY_APP_PATH
+    const appOverride = process.env.AGY_APP_PATH
       ? '$env:AGY_APP_PATH=' + quote(process.env.AGY_APP_PATH) + '; ' : '';
     const args = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + appOverride + '& ' + quote(process.execPath) + ' ' +
       quote(join(appDir, 'install.mjs')) + ' ' + command + '"';

@@ -33,12 +33,12 @@ export function windowsAppInfo() {
   return {appPath, version: result.stdout?.trim()};
 }
 
-export async function launchAntigravity() {
+export async function launchAntigravity(executable) {
   if (!windows) {
     await run('/usr/bin/open', ['-a', 'Antigravity', '--args', '--remote-debugging-port=0']);
     return;
   }
-  const executable = windowsExecutable();
+  executable ??= windowsExecutable();
   if (!executable) throw Error('找不到 Antigravity.exe，可用 AGY_APP_PATH 指定完整路径。');
   const child = spawn(executable, ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
     detached: true, stdio: 'ignore'

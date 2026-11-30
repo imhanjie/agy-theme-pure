@@ -329,7 +329,7 @@ async function bundle() {
   return {version, source};
 }
 
-const reopenGuard = managed && !windows
+const reopenGuard = managed
   ? createReopenGuard(preferenceDir, { onReopened: () => { launchedHere = true; } })
   : null;
 function stop() { stopping = true; scheduleUpdates(false); reopenGuard?.stop(); }
@@ -432,6 +432,7 @@ try {
     if (!stopping) await delay(1000);
   }
 } finally {
+  reopenGuard?.stop();
   scheduleUpdates(false);
   audioMeter.sync(false, false);
   await Promise.allSettled([...sessions.values()].map(async session => {

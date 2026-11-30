@@ -17,22 +17,51 @@
 
 ## 安装与使用
 
-### Windows 安装（PowerShell）
+### Windows 安装
 
-先安装 Antigravity 和 **Node.js 22.13 或更高版本**，然后正常退出 Antigravity。使用便携版 Node.js 时，将包含 `node.exe` 和 `npm.cmd` 的目录加入当前 PowerShell 的 `PATH`，并保留该目录供后台服务使用。
+两种方式都需要先安装 Antigravity，并在首次安装主题前正常退出应用。
 
-在 PowerShell 中运行以下命令。如果已经下载并解压了项目源码，直接在含有 `install.mjs` 的目录运行最后两行即可。
+#### 方式一：双击安装（推荐）
+
+1. 打开 [dev-windows 分支](https://github.com/imhanjie/agy-theme-pure/tree/dev-windows)，点击 **Code → Download ZIP**，将整个压缩包解压到本地。
+2. 双击解压目录中的 **`install-windows.cmd`**，首次安装时请保持联网。
+
+安装器会自动安装依赖，优先使用已有的 Node.js 22.13 或更高版本。需要时，它会从 Node.js 官网下载与 Windows x64 或 ARM64 匹配的便携版，校验 SHA-256 后保存在当前用户的主题目录。
+
+#### 方式二：PowerShell 命令行安装
+
+先准备 Git 和 **Node.js 22.13 或更高版本**，在 PowerShell 中运行以下命令。如果已经下载了 `dev-windows` 分支源码，在含有 `install.mjs` 的目录运行最后两行即可。
 
 ```powershell
-git clone https://github.com/imhanjie/agy-theme-pure.git
+git clone --branch dev-windows https://github.com/imhanjie/agy-theme-pure.git
 cd agy-theme-pure
 npm.cmd ci
 node install.mjs install --launch
 ```
 
-安装完成后会自动打开工作台。进入 **设置 → Pure 主题设置** 即可切换配色和语言。以后从**开始菜单 → Antigravity (Pure)** 启动，后台加载器会随用户登录启动。如果已从原版图标打开应用，先正常退出，再从 Pure 入口打开。
+如果 Antigravity 装在自定义目录，在运行安装命令前设置 `$env:AGY_APP_PATH = 'D:\Apps\Antigravity\Antigravity.exe'`，将示例路径换成实际位置。使用双击版安装器时，可在同一个 PowerShell 窗口运行 `.\install-windows.cmd`。
 
-如果 Antigravity 装在自定义目录，在执行安装命令前设置 `$env:AGY_APP_PATH = 'D:\Apps\Antigravity\Antigravity.exe'`，将示例路径换成实际位置。若主题没有出现，在项目目录运行 `node install.mjs doctor` 查看工作台连接状态。
+#### 日常启动
+
+安装完成后会自动打开工作台。进入 **设置 → Pure 主题设置** 即可切换配色和语言。以后可以照常点击桌面、任务栏或开始菜单里的 **Antigravity 原版图标**。后台加载器随用户登录启动，检测到刚刚正常打开的工作台时，会让它正常退出并带主题重开一次。需要等待原窗口退出时，请先处理窗口中的保存提示。
+
+也可以从开始菜单打开 **Antigravity (Pure)**，一次启动即可加载主题。后台加载器只在启动后的前 12 秒内接管普通启动；已经打开较久的窗口，以及通过链接、文件或自定义参数启动的会话，都会保留。
+
+### Windows 卸载
+
+#### 方式一：双击卸载
+
+双击解压目录中的 **`uninstall-windows.cmd`**。如果已经移走源码，也可以在资源管理器的地址栏输入 `%USERPROFILE%\.gemini\antigravity\agy-theme-pure\app`，双击其中的同名文件。
+
+#### 方式二：PowerShell 命令行卸载
+
+在源码目录打开 PowerShell，使用 Node.js 22.13 或更高版本运行：
+
+```powershell
+node install.mjs uninstall
+```
+
+两种方式都会停止主题加载器，移除主题程序、登录启动项和 `Antigravity (Pure)` 快捷方式，默认保留偏好、日志和便携版 Node.js。如果还要清除偏好和日志，可使用 `node install.mjs uninstall --purge`。
 
 ### macOS 安装
 

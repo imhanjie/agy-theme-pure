@@ -4,6 +4,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import {launchAntigravity, windows} from './platform.mjs';
+import {createWindowsHostMonitor} from './windows-host.mjs';
 
 const coldStartMs = 12_000;
 const quitTimeoutMs = 30_000;
@@ -51,7 +53,7 @@ async function requestQuit(host, signal) {
 
 function isColdStart(host, time) {
   const age = time - host?.startedAt;
-  return host && !host.debug && age >= 0 && age < coldStartMs;
+  return host && !host.debug && !host.hasArguments && age >= 0 && age < coldStartMs;
 }
 
 export async function reopenColdStart(host, { current = runningHost, quit = requestQuit,
@@ -63,7 +65,9 @@ export async function reopenColdStart(host, { current = runningHost, quit = requ
   const deadline = now() + quitTimeoutMs;
   while (!signal.aborted && now() < deadline) {
     await wait();
-    const remaining = await current();
+    let remaining;
+    try { remaining = await current(); }
+    catch { continue; } // A transient query failure cannot confirm that the app has exited.
     if (signal.aborted || now() >= deadline) return false;
     if (!remaining) {
       await open(host.app, signal);
@@ -74,8 +78,13 @@ export async function reopenColdStart(host, { current = runningHost, quit = requ
   return false;
 }
 
-export function createReopenGuard(directory, { current = runningHost, reopen = reopenColdStart,
+export function createReopenGuard(directory, { current, reopen,
   now = Date.now, onReopened } = {}) {
+  const monitor = windows && !current ? createWindowsHostMonitor() : null;
+  current ??= monitor?.current ?? runningHost;
+  reopen ??= monitor
+    ? (host, options) => reopenColdStart(host, {...options, quit: monitor.quit, open: launchAntigravity})
+    : reopenColdStart;
   // Reuse the legacy stamp so an in-app upgrade honors a previously dismissed prompt.
   const stamp = join(directory, 'reopen-prompt.json');
   const shutdown = new AbortController();
@@ -108,9 +117,10 @@ export function createReopenGuard(directory, { current = runningHost, reopen = r
       if (!shutdown.signal.aborted && await reopen(host, { current, now, signal: shutdown.signal })) onReopened?.();
     },
     async connected() {
+      monitor?.close();
       await loadStamp();
       if (previous?.blockedUntil) await saveStamp({ key: previous.key });
     },
-    stop() { shutdown.abort(); }
+    stop() { shutdown.abort(); monitor?.close(); }
   };
 }

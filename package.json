@@ -35,8 +35,12 @@
   "files": [
     "theme.mjs",
     "install.mjs",
+    "install-windows.cmd",
+    "uninstall-windows.cmd",
+    "install-windows.ps1",
     "platform.mjs",
     "windows-agent.mjs",
+    "windows-host.mjs",
     "deployment.mjs",
     "updater.mjs",
     "preferences.mjs",

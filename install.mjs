@@ -187,7 +187,7 @@ async function cmdInstall(flags) {
     await stopWindowsAgent();
     await installWindowsShortcuts();
     await startWindowsAgent();
-    console.log('已安装后台服务，下次可从开始菜单打开 Antigravity (Pure)。');
+    console.log('已安装后台服务，下次直接打开原版 Antigravity 即可。使用 Antigravity (Pure) 可直接带主题启动。');
     console.log('运行日志：' + logFile);
     if (flags.has('--launch')) await cmdLaunch();
     return;

@@ -14,14 +14,20 @@ test('cold start reopens only after the same app exits normally', async () => {
     [[{ ...host, startedAt: -20_000 }], []],
     [[{ ...host, key: 'different' }], []],
     [[{ ...host, debug: true }], []],
+    [[{ ...host, hasArguments: true }], []],
     [[host, host, null], ['quit', 'open']],
+    [[host, Error('process list changed'), null], ['quit', 'open']],
     [[host, { ...host, key: 'replacement' }], ['quit']],
     [[host], ['quit']] // The native quit dialog was cancelled.
   ]) {
     const calls = [];
     let time = host.startedAt;
     const opened = await reopenColdStart(host, {
-      current: async () => states.length ? states.shift() : host,
+      current: async () => {
+        const next = states.length ? states.shift() : host;
+        if (next instanceof Error) throw next;
+        return next;
+      },
       quit: async () => { calls.push('quit'); return true; },
       open: async path => { assert.equal(path, host.app); calls.push('open'); },
       wait: async () => { time += 500; }, now: () => time, signal: new AbortController().signal
