@@ -75,11 +75,10 @@ export async function installWindowsShortcuts() {
     const args = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + appOverride + '& ' + quote(process.execPath) + ' ' +
       quote(join(appDir, 'install.mjs')) + ' ' + command + '"';
     await runFile(powershell, ['-NoProfile', '-NonInteractive', '-Command',
-      "$ErrorActionPreference='Stop'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:AGY_LINK); " +
-      '$s.TargetPath=$env:AGY_TARGET; $s.Arguments=$env:AGY_ARGS; $s.WorkingDirectory=$env:AGY_DIR; ' +
-      'if ($env:AGY_ICON) { $s.IconLocation=$env:AGY_ICON }; $s.WindowStyle=7; $s.Save()'], {
+      "$ErrorActionPreference='Stop'; Add-Type -LiteralPath $env:AGY_SHORTCUT_SOURCE; " +
+      '[WindowsShortcut]::Save($env:AGY_LINK, $env:AGY_TARGET, $env:AGY_ARGS, $env:AGY_DIR, $env:AGY_ICON)'], {
       windowsHide: true, env: {...process.env, AGY_LINK: link, AGY_TARGET: powershell, AGY_DIR: installRoot,
-        AGY_ARGS: args, AGY_ICON: windowsExecutable() || ''}
+        AGY_ARGS: args, AGY_ICON: windowsExecutable() || '', AGY_SHORTCUT_SOURCE: join(appDir, 'windows-shortcut.cs')}
     });
   }
 }

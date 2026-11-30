@@ -1,6 +1,6 @@
 {
   "name": "agy-theme-pure",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "macOS 与 Windows Antigravity 桌面工作台明暗主题与多语言界面本地化加载器",
   "private": true,
   "type": "module",
@@ -40,6 +40,7 @@
     "install-windows.ps1",
     "platform.mjs",
     "windows-agent.mjs",
+    "windows-shortcut.cs",
     "windows-host.mjs",
     "deployment.mjs",
     "updater.mjs",
