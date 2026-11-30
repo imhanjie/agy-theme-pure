@@ -9,6 +9,7 @@
 ![淡绿配色预览](docs/preview-green.png)
 
 <img src="docs/preview-quota.png" alt="订阅额度预览" width="320">
+<img src="docs/preview-session-usage.png" alt="会话上下文占用明细与上次回答用量" width="320">
 
 ## 适配版本
 
