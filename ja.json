@@ -1577,7 +1577,7 @@
     "settings.colorScheme": "配色テーマ",
     "settings.composerGlow": "入力欄のアニメーション",
     "settings.contextUsage": "コンテキスト使用量を表示",
-    "settings.sidebarGeminiQuota": "サイドバーに Gemini の残り利用枠を表示",
+    "settings.sidebarGeminiQuota": "サイドバーに利用枠の使用状況を表示",
     "settings.audioVisualizer": "オーディオビジュアライザー",
     "audio.unsupported": "macOS 14.2 以降が必要です。",
     "audio.unavailable": "システムオーディオを利用できません。録音の権限を確認し、この設定を一度オフにしてからオンにしてください。",

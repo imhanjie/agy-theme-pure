@@ -1577,7 +1577,7 @@
     "settings.colorScheme": "색상 테마",
     "settings.composerGlow": "입력창 애니메이션",
     "settings.contextUsage": "컨텍스트 사용량 표시",
-    "settings.sidebarGeminiQuota": "사이드바에 Gemini 잔여 할당량 표시",
+    "settings.sidebarGeminiQuota": "사이드바에 할당량 사용 현황 표시",
     "settings.audioVisualizer": "오디오 시각화",
     "audio.unsupported": "macOS 14.2 이상이 필요합니다.",
     "audio.unavailable": "시스템 오디오를 사용할 수 없습니다. 시스템 오디오 녹음 권한을 확인한 뒤 이 설정을 껐다가 다시 켜세요.",

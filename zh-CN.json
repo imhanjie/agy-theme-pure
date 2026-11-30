@@ -1577,7 +1577,7 @@
     "settings.colorScheme": "配色方案",
     "settings.composerGlow": "输入框动效",
     "settings.contextUsage": "显示上下文使用情况",
-    "settings.sidebarGeminiQuota": "侧边显示 Gemini 剩余额度",
+    "settings.sidebarGeminiQuota": "侧边显示额度用量",
     "settings.audioVisualizer": "音频可视化",
     "audio.unsupported": "需要 macOS 14.2 或更新版本。",
     "audio.unavailable": "系统音频不可用。请检查系统音频录制权限，然后关闭并重新开启此项。",

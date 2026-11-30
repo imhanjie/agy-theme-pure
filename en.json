@@ -1577,7 +1577,7 @@
     "settings.colorScheme": "Color scheme",
     "settings.composerGlow": "Input box animation",
     "settings.contextUsage": "Show context usage",
-    "settings.sidebarGeminiQuota": "Show remaining Gemini quota in sidebar",
+    "settings.sidebarGeminiQuota": "Show quota usage in sidebar",
     "settings.audioVisualizer": "Audio visualizer",
     "audio.unsupported": "Requires macOS 14.2 or later.",
     "audio.unavailable": "Check system audio recording permission, then toggle this setting to retry.",
