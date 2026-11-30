@@ -766,6 +766,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:attributes});
   window.addEventListener('storage', onStorage);
   window.__agyPureLanguage = {
+    openThemeSettings: settingsUI.open,
     setAudioStatus: settingsUI.setAudioStatus, setUpdateState: settingsUI.setUpdateState, get updateRevision() { return settingsUI.revision; },
     version, menuLabel, get preference() { return pref; }, sync,
     get paletteCanvas() { return palettes[pref.palette].canvas; },
@@ -775,6 +776,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
       current = 'en';
       visit(document.body);
       settingsUI.remove();
+      document.documentElement.removeAttribute('data-agy-update-available');
       delete document.documentElement.dataset.agyPalette;
       delete document.documentElement.dataset.agyFontSmoothing;
       document.documentElement.removeAttribute('data-agy-composer-glow');

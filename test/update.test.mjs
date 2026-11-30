@@ -6,7 +6,26 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {installFromSource, migratePreferences, runFile, withInstallLock} from '../deployment.mjs';
-import {applyRelease, checkRelease} from '../updater.mjs';
+import {applyRelease, automaticUpdateChecks, checkRelease} from '../updater.mjs';
+
+test('automatic checks run immediately and hourly, and stop when disabled', t => {
+  t.mock.timers.enable({apis: ['setInterval']});
+  let checks = 0;
+  const enable = automaticUpdateChecks(() => checks++);
+  enable(false);
+  enable(true);
+  enable(true);
+  t.mock.timers.tick(3_599_999);
+  assert.equal(checks, 1);
+  t.mock.timers.tick(1);
+  assert.equal(checks, 2);
+  enable(false);
+  t.mock.timers.tick(7_200_000);
+  assert.equal(checks, 2);
+  enable(true);
+  assert.equal(checks, 3);
+  enable(false);
+});
 
 test('release checks distinguish missing releases, rate limits and an older remote version', async () => {
   const respond = (body, status = 200) => async () => Response.json(body, {status});

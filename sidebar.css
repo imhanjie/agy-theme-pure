@@ -269,6 +269,17 @@
       cursor: pointer;
       -webkit-app-region: no-drag;
     }
+    :scope:where(html[data-agy-update-available] *) :is(.agy-account-button, [data-action="theme-settings"])::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ed4747;
+      flex: none;
+      pointer-events: none;
+    }
+    .agy-account-button::after { position: absolute; top: 4px; right: 4px; }
+    .agy-account-settings[data-action="theme-settings"]::after { margin-inline-start: auto; }
     .agy-account-button:hover, .agy-account-button:has(+ :popover-open) { background: var(--agy-selected); }
     .agy-avatar {
       position: relative;
@@ -856,17 +867,8 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       :scope:where(html[data-agy-audio-visualizer] *) li > button > span[aria-hidden] {
-        transform: scaleX(calc(min(26px, var(--agy-tick-width) + var(--agy-audio-extra, 0px)) / 26px));
-        transition: transform 85ms ease-out;
+        transform: scaleX(calc((var(--agy-tick-width) + (26px - var(--agy-tick-width)) * var(--agy-audio-level, 0)) / 26px));
       }
-      li:nth-child(8n + 1) { --agy-audio-extra: var(--agy-audio-0, 0px); }
-      li:nth-child(8n + 2) { --agy-audio-extra: var(--agy-audio-1, 0px); }
-      li:nth-child(8n + 3) { --agy-audio-extra: var(--agy-audio-2, 0px); }
-      li:nth-child(8n + 4) { --agy-audio-extra: var(--agy-audio-3, 0px); }
-      li:nth-child(8n + 5) { --agy-audio-extra: var(--agy-audio-4, 0px); }
-      li:nth-child(8n + 6) { --agy-audio-extra: var(--agy-audio-5, 0px); }
-      li:nth-child(8n + 7) { --agy-audio-extra: var(--agy-audio-6, 0px); }
-      li:nth-child(8n + 8) { --agy-audio-extra: var(--agy-audio-7, 0px); }
     }
     li > button[aria-current="true"] > span { background: var(--agy-navigator-current, var(--agy-muted)); }
     li:has(+ li + li + li > button:is(:hover, :focus-visible)),
