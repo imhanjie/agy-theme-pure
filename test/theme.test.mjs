@@ -6,6 +6,7 @@ import { normalizePreference, systemDefaultLocale } from '../preferences.mjs';
 import palettes from '../palettes.json' with {type: 'json'};
 import { patchWorkbenchScript, themeWorkbenchScript } from '../workbench-resource.mjs';
 import { escapeXml, isSupportedNodeVersion, renderLaunchAgentPlist } from '../install.mjs';
+import { samePath } from '../platform.mjs';
 
 test('first launch uses only the first macOS language, with English as the fallback', () => {
   for (const language of ['zh', 'zh-Hans-CN', 'zh-Hans-TW', 'zh-CN', 'yue-Hans']) {
@@ -115,6 +116,15 @@ test('Windows supports the bundled SQLite reader from Node 22.13', () => {
   assert.equal(isSupportedNodeVersion('22.12.0', 'win32'), false);
   assert.equal(isSupportedNodeVersion('22.13.0', 'win32'), true);
   assert.equal(systemDefaultLocale('zh-Hant-HK'), 'zh-TW');
+});
+
+test('samePath compares Windows paths case-insensitively and preserves case on macOS', () => {
+  assert.equal(samePath('c:\\Users\\Alice\\app\\theme.mjs', 'C:\\users\\alice\\app\\theme.mjs', 'win32'), true);
+  assert.equal(samePath('C:/Users/Alice/app/./theme.mjs', 'C:\\Users\\Alice\\app\\theme.mjs', 'win32'), true);
+  assert.equal(samePath('C:\\Users\\Alice\\app', 'C:\\Users\\Alice\\other', 'win32'), false);
+  assert.equal(samePath('/Users/Alice/app', '/Users/alice/app', 'darwin'), false);
+  assert.equal(samePath('/Users/Alice/app/', '/Users/Alice/./app', 'darwin'), true);
+  assert.equal(samePath('', '/Users/Alice/app', 'darwin'), false);
 });
 
 test('renderLaunchAgentPlist escapes XML characters safely', () => {

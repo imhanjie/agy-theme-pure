@@ -3,12 +3,12 @@
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import {windows, portFile, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion} from './platform.mjs';
+import {windows, portFile, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion, samePath} from './platform.mjs';
 import {windowsLog, startupLink, installWindowsShortcuts, removeWindowsShortcuts, startWindowsAgent, stopWindowsAgent, queryAgent} from './windows-agent.mjs';
 import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
 import {locales, readCatalog} from './i18n.mjs';
@@ -426,7 +426,7 @@ async function main() {
   }
 }
 
-const isDirectRun = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectRun = samePath(process.argv[1], fileURLToPath(import.meta.url));
 if (isDirectRun) {
   main().catch(error => {
     console.error(`错误：${error.message}`);

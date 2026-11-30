@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Load the workbench theme and its local display-language preference.
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import {portFile, launchAntigravity, listenPipe, ensurePlatformAndNode, windows} from './platform.mjs';
+import {portFile, launchAntigravity, listenPipe, ensurePlatformAndNode, samePath, windows} from './platform.mjs';
 import {serveWindowsAgent, spawnWindowsAgent} from './windows-agent.mjs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -44,7 +44,7 @@ const audioMeter = createAudioMeter(bands => {
   latestBands = bands;
   for (const session of sessions.values()) if (session.audioWanted) session.sendAudio(bands);
 });
-const managed = args.has('--managed') && fileURLToPath(import.meta.url) === join(appDir, 'theme.mjs');
+const managed = args.has('--managed') && samePath(fileURLToPath(import.meta.url), join(appDir, 'theme.mjs'));
 let updateState = {status: 'idle', revision: 0, managed};
 let candidate;
 function setUpdate(status, fields = {}) {

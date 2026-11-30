@@ -7,6 +7,7 @@ import {join, dirname} from 'node:path';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+import {samePath} from './platform.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -99,7 +100,7 @@ export function createAudioMeter(onFrame, resolveBinary = executable) {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--build') {
+if (samePath(process.argv[1], fileURLToPath(import.meta.url)) && process.argv[2] === '--build') {
   if (windows) await executable();
   else await build(bundled, ['-arch', 'arm64', '-arch', 'x86_64']);
 }

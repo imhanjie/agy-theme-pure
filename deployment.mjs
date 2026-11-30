@@ -1,4 +1,4 @@
-import {windows, appData, listenPipe} from './platform.mjs';
+import {windows, appData, listenPipe, samePath} from './platform.mjs';
 import {pluginError} from './i18n.mjs';
 // Installed code and user settings have separate lifetimes.
 import {constants} from 'node:fs';
@@ -85,7 +85,7 @@ export async function stageAndReplace(root, version, populate) {
 }
 
 export async function installFromSource(source, root = installRoot) {
-  if (source === join(root, 'app')) return;
+  if (samePath(source, join(root, 'app'))) return;
   const pkg = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
   await stageAndReplace(root, pkg.version, async next => {
     for (const file of ['package.json', 'LICENSE', ...pkg.files]) {

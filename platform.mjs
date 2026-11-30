@@ -3,7 +3,7 @@ import {createServer} from 'node:net';
 import {execFile, spawn, spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {join, posix, win32} from 'node:path';
 import {promisify} from 'node:util';
 
 export const windows = process.platform === 'win32';
@@ -45,6 +45,12 @@ export async function launchAntigravity(executable) {
   });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
   child.unref();
+}
+
+export function samePath(a, b, platform = process.platform) {
+  if (!a || !b) return false;
+  if (platform === 'win32') return win32.resolve(a).toLowerCase() === win32.resolve(b).toLowerCase();
+  return posix.resolve(a) === posix.resolve(b);
 }
 
 export function pipeName(root, purpose) {
