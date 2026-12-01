@@ -366,6 +366,13 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     if (attr && el.matches(markdownControl)) return hints.get(normalize(source)) ?? common.get(normalize(source));
     if (el.closest(excluded) || (el.closest('textarea,[contenteditable=true]') && !attr)) return;
     const word = normalize(source);
+    if (!attr && el.matches('[data-testid="sidebar-split"] [role=navigation] button') && !el.closest(dynamic)) {
+      const all = /^See all \((\d+)\)$/.exec(source);
+      if (all) return t('See all ({count})', {count: all[1]});
+      const more = /^Show (\d+) More$/.exec(source);
+      if (more) return t('Show {count} More', {count: more[1]});
+      if (source === 'See less') return common.get('show less');
+    }
     if (!attr && el.closest(archiveToast) && archiveText.has(word)) return archiveText.get(word);
     if (el.closest('.mt-4 > .flex-col.gap-3:has(> .flex-col > .rounded-full > [title])')) {
       // Expanded rows contain user-defined rule, skill, server and tool names.

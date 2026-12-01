@@ -1387,6 +1387,8 @@
       "Open video preview": "Open video preview"
     },
     "phrases": {
+      "See all ({count})": "See all ({count})",
+      "Show {count} More": "Show {count} More",
       "{count}h": "{count}h",
       "{count}m": "{count}m",
       "{count}s": "{count}s",

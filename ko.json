@@ -1387,6 +1387,8 @@
       "Open video preview": "Open video 미리보기"
     },
     "phrases": {
+      "See all ({count})": "모두 보기({count}개)",
+      "Show {count} More": "{count}개 더 보기",
       "{count}h": "{count}시간",
       "{count}m": "{count} 分",
       "{count}s": "{count}초",

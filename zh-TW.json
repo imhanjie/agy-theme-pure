@@ -1387,6 +1387,8 @@
       "Open video preview": "開啟影片預覽"
     },
     "phrases": {
+      "See all ({count})": "查看全部（{count}）",
+      "Show {count} More": "再顯示 {count} 個",
       "{count}h": "{count} 小時",
       "{count}m": "{count} 分",
       "{count}s": "{count} 秒",
