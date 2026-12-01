@@ -1387,8 +1387,6 @@
       "Open video preview": "ビデオプレビューを開く"
     },
     "phrases": {
-      "See all ({count})": "すべて表示（{count}件）",
-      "Show {count} More": "さらに{count}件表示",
       "{count}h": "{count} 時間",
       "{count}m": "{count} 分",
       "{count}s": "{count} 秒",
@@ -1558,6 +1556,8 @@
     }
   },
   "plugin": {
+    "sidebar.showMore": "もっと見る",
+    "sidebar.showLess": "折りたたむ",
     "update.install": "今すぐ更新",
     "update.check": "アップデートを確認",
     "update.complete": "更新が完了しました",

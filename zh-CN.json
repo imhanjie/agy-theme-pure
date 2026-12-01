@@ -1387,8 +1387,6 @@
       "Open video preview": "打开视频预览"
     },
     "phrases": {
-      "See all ({count})": "展开显示",
-      "Show {count} More": "展开显示",
       "{count}h": "{count} 小时",
       "{count}m": "{count} 分",
       "{count}s": "{count} 秒",
@@ -1558,6 +1556,8 @@
     }
   },
   "plugin": {
+    "sidebar.showMore": "展开显示",
+    "sidebar.showLess": "收起",
     "update.install": "立即更新",
     "update.check": "检查更新",
     "update.complete": "更新成功",

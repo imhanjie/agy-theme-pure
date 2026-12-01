@@ -1387,8 +1387,6 @@
       "Open video preview": "Open video preview"
     },
     "phrases": {
-      "See all ({count})": "See all ({count})",
-      "Show {count} More": "Show {count} More",
       "{count}h": "{count}h",
       "{count}m": "{count}m",
       "{count}s": "{count}s",
@@ -1558,6 +1556,8 @@
     }
   },
   "plugin": {
+    "sidebar.showMore": "Show more",
+    "sidebar.showLess": "Show less",
     "update.install": "Update now",
     "update.check": "Check for updates",
     "update.complete": "Update complete",

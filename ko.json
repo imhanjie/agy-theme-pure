@@ -1387,8 +1387,6 @@
       "Open video preview": "Open video 미리보기"
     },
     "phrases": {
-      "See all ({count})": "모두 보기({count}개)",
-      "Show {count} More": "{count}개 더 보기",
       "{count}h": "{count}시간",
       "{count}m": "{count} 分",
       "{count}s": "{count}초",
@@ -1558,6 +1556,8 @@
     }
   },
   "plugin": {
+    "sidebar.showMore": "더 보기",
+    "sidebar.showLess": "접기",
     "update.install": "지금 업데이트",
     "update.check": "업데이트 확인",
     "update.complete": "업데이트 완료",

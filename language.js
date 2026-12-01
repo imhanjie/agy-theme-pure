@@ -366,13 +366,6 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     if (attr && el.matches(markdownControl)) return hints.get(normalize(source)) ?? common.get(normalize(source));
     if (el.closest(excluded) || (el.closest('textarea,[contenteditable=true]') && !attr)) return;
     const word = normalize(source);
-    if (!attr && el.matches('[data-testid="sidebar-split"] [role=navigation] button') && !el.closest(dynamic)) {
-      const all = /^See all \((\d+)\)$/.exec(source);
-      if (all) return t('See all ({count})', {count: all[1]});
-      const more = /^Show (\d+) More$/.exec(source);
-      if (more) return t('Show {count} More', {count: more[1]});
-      if (source === 'See less') return common.get('show less');
-    }
     if (!attr && el.closest(archiveToast) && archiveText.has(word)) return archiveText.get(word);
     if (el.closest('.mt-4 > .flex-col.gap-3:has(> .flex-col > .rounded-full > [title])')) {
       // Expanded rows contain user-defined rule, skill, server and tool names.
@@ -719,8 +712,15 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
       if (attr) node.setAttribute(attr, value); else node.data = value;
     }
     if (entry) original.get(node).delete(attr);
-    if (current === 'en') return;
-    const fragment = attr ? undefined : projectDeletionRow(node, el) ?? deleteDialogText(node, el);
+    if (!current) return;
+    let sidebarLabel;
+    if (!attr && el.matches('[data-testid="sidebar-split"] [role=navigation] button') && !el.closest(dynamic)) {
+      const source = value.trim();
+      if (/^(?:See all \(\d+\)|Show \d+ More)$/.test(source)) sidebarLabel = localize(current, 'sidebar.showMore');
+      if (source === 'See less' || source === 'Show Less') sidebarLabel = localize(current, 'sidebar.showLess');
+    }
+    if (current === 'en' && sidebarLabel === undefined) return;
+    const fragment = sidebarLabel ?? (attr ? undefined : projectDeletionRow(node, el) ?? deleteDialogText(node, el));
     if (fragment === undefined && !value.trim()) return;
     const result = fragment ?? translation(el, value, attr, node);
     if (result === undefined) return;
@@ -755,7 +755,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   }
 
   function localizePickerDescription(el) {
-    const command = current !== 'en' && systemCommandOption(el);
+    const command = current && current !== 'en' && systemCommandOption(el);
     const entry = command && dictionary.systemCommandDescriptions[command.name];
     if (entry && Object.hasOwn(entry, command.source)) el.dataset.agyCommandDescription = entry[command.source];
     else el.removeAttribute('data-agy-command-description');
@@ -869,7 +869,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
       observer.disconnect();
       labelSizes.disconnect();
       window.removeEventListener('storage', onStorage);
-      current = 'en';
+      current = '';
       visit(document.body);
       cancelAnimationFrame(labelFrame);
       for (const state of toolRows.values()) state.stop?.();

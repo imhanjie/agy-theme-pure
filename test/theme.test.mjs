@@ -57,11 +57,7 @@ test('each locale has the same English host sources, plugin IDs and placeholders
         if (scope === 'host') assert.equal(key, source);
         else assert.match(key, /^[a-z]\w*(?:\.[a-z]\w*)+$/);
         assert.equal(typeof target, 'string', path + '.' + key);
-        if (path === 'zh-CN.host.phrases' && ['See all ({count})', 'Show {count} More'].includes(key)) {
-          assert.equal(target, '展开显示');
-        } else {
-          assert.deepEqual(parameters(target), parameters(source), path + '.' + key);
-        }
+        assert.deepEqual(parameters(target), parameters(source), path + '.' + key);
       }
     }
   }
