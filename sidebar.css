@@ -42,6 +42,29 @@
   font-family: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* Fade the controls together while keeping the toolbar's space in the reply. */
+@media (hover: hover) and (pointer: fine) {
+  @scope (:has(> [data-testid="agent-response"])) {
+    :scope > fieldset [data-testid="cascade-system-message-toolbar"] > :first-child {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 140ms ease-out;
+    }
+    :scope:hover:not(:has(> [data-testid="user-message"]:hover)) > fieldset,
+    :scope > fieldset:has(:focus-visible, [aria-expanded="true"]) {
+      [data-testid="cascade-system-message-toolbar"] > :first-child {
+        opacity: 1;
+        pointer-events: auto;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :scope > fieldset [data-testid="cascade-system-message-toolbar"] > :first-child {
+        transition: none;
+      }
+    }
+  }
+}
+
 /* Reply actions use the native buttons and their current interaction colors. */
 @scope ([data-testid="cascade-system-message-toolbar"]) {
   button[data-tooltip-id^="copy-"]:is([aria-label="Copy"], [aria-label="复制"]) { --agy-action-icon: url("data:image/svg+xml,%3Csvg xmlns%3D'http://www.w3.org/2000/svg' viewBox%3D'0 0 16 16'%3E%3Cpath d%3D'M12.001 1.43408C13.3951 1.43452 14.5254 2.56522 14.5254 3.95947V8.62646C14.5252 10.0206 13.395 11.1504 12.001 11.1509H11.1914V11.9604C11.191 13.3545 10.0611 14.4847 8.66699 14.4849H4C2.60575 14.4849 1.47505 13.3546 1.47461 11.9604V7.29346C1.47461 5.89894 2.60548 4.76807 4 4.76807H4.80859V3.95947C4.80859 2.56495 5.93947 1.43408 7.33398 1.43408H12.001ZM4 5.81885C3.18538 5.81885 2.52539 6.47884 2.52539 7.29346V11.9604C2.52583 12.7747 3.18565 13.4351 4 13.4351H8.66699C9.48119 13.4349 10.1412 12.7746 10.1416 11.9604V7.29346C10.1416 6.47895 9.48146 5.81902 8.66699 5.81885H4ZM7.33398 2.48486C6.51936 2.48486 5.85938 3.14485 5.85938 3.95947V4.76807H8.66699C10.0614 4.76824 11.1914 5.89905 11.1914 7.29346V10.1011H12.001C12.8151 10.1006 13.4754 9.44066 13.4756 8.62646V3.95947C13.4756 3.14512 12.8152 2.4853 12.001 2.48486H7.33398Z' fill-rule%3D'evenodd' clip-rule%3D'evenodd' fill%3D'currentColor'/%3E%3C/svg%3E"); }
@@ -554,7 +577,7 @@
     :is(.agy-sidebar-row, [data-testid="project-header"]) :focus-visible { outline-offset: -2px; }
   }
 
-  /* Place native toolbar buttons over the open sidebar. The closed layout stays native. */
+  /* Position the controls over the open sidebar; the collapsed toolbar uses the host layout. */
   @scope (html[data-agy-pure-sidebar] .agy-inset-shell:has(> [data-testid="sidebar-split"] > [data-split-sash] [data-testid="sidebar-sash"]) > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"])) {
     :scope {
       width: var(--agy-pure-width);
@@ -565,6 +588,20 @@
     :scope :is([data-testid="app-icon-new-conversation-button"], [data-testid="sidebar-toggle"], [data-testid="sidebar-search-button"], :is([data-agy-history="back"],[aria-label="Go Back"]), :is([data-agy-history="forward"],[aria-label="Go Forward"])) {
       position: absolute !important;
       top: 9px;
+    }
+    [data-testid="app-icon-new-conversation-button"] {
+      left: calc((var(--agy-rail) - 28px) / 2);
+      margin: 0;
+    }
+    [data-testid="sidebar-toggle"] { left: var(--agy-sidebar-toggle-left, 90px); }
+    :is([data-agy-history="back"],[aria-label="Go Back"]) { right: 45px; }
+    :is([data-agy-history="forward"],[aria-label="Go Forward"]) { right: 8px; }
+    :scope [data-testid="sidebar-search-button"] { right: 8px; top: 55px; }
+  }
+
+  @scope (html[data-agy-pure-sidebar] .agy-inset-shell > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"])) {
+    :scope :is([data-testid="app-icon-new-conversation-button"], [data-testid="sidebar-toggle"], [data-testid="sidebar-search-button"], :is([data-agy-history="back"],[aria-label="Go Back"]), :is([data-agy-history="forward"],[aria-label="Go Forward"])) {
+      position: relative;
       width: 28px;
       height: 28px;
       padding: 0;
@@ -577,10 +614,6 @@
       border-radius: 7px !important;
       color: var(--agy-muted);
     }
-    [data-testid="app-icon-new-conversation-button"] {
-      left: calc((var(--agy-rail) - 28px) / 2);
-      margin: 0;
-    }
     @media (forced-colors: none) {
       [data-testid="app-icon-new-conversation-button"] > svg { display: none; }
       [data-testid="app-icon-new-conversation-button"]::after {
@@ -590,10 +623,6 @@
         background: var(--agy-brand-icon) center / contain no-repeat;
       }
     }
-    [data-testid="sidebar-toggle"] { left: var(--agy-sidebar-toggle-left, 90px); }
-    :is([data-agy-history="back"],[aria-label="Go Back"]) { right: 45px; }
-    :is([data-agy-history="forward"],[aria-label="Go Forward"]) { right: 8px; }
-    :scope [data-testid="sidebar-search-button"] { right: 8px; top: 55px; }
     :scope :is(button,[role="button"]):hover { background-color: var(--agy-selected); }
     :scope :is(button,[role="button"]):is(:disabled,[aria-disabled="true"],.pointer-events-none) {
       color: var(--agy-nav-disabled, var(--agy-line));
@@ -764,6 +793,7 @@
     [data-main-content-header] + [data-main-content-body] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] > :first-child {
       padding-top: var(--agy-titlebar-height);
     }
+    :scope:not(:has(> [data-testid="sidebar-split"] > [data-split-sash] [data-testid="sidebar-sash"])) > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"]),
     :scope > .absolute.right-0:has([data-testid="toggle-aux-sidebar"]) {
       height: var(--agy-titlebar-height) !important;
     }
@@ -1095,8 +1125,9 @@
     :scope {
       --card: var(--agy-composer);
       --nux-composer-frame-radius: 24px;
+      --agy-composer-border-width: 1px;
       padding: 0 !important;
-      border: 1px solid color-mix(in srgb, var(--foreground) 7%, var(--card)) !important;
+      border: var(--agy-composer-border-width) solid color-mix(in srgb, var(--foreground) 7%, var(--card)) !important;
       border-radius: var(--nux-composer-frame-radius) !important;
       background: var(--card) !important;
       box-shadow: 0 1px 3px rgb(0 0 0 / 3%), 0 4px 24px rgb(0 0 0 / 5%) !important;
@@ -1108,7 +1139,7 @@
       background-color: var(--agy-composer) !important;
       padding: 7px 6px 9px !important;
       row-gap: 18px;
-      border-radius: calc(var(--nux-composer-frame-radius) - 1px) !important;
+      border-radius: calc(var(--nux-composer-frame-radius) - var(--agy-composer-border-width)) !important;
       box-shadow: none !important;
     }
     .agy-composer-footer {
@@ -1142,6 +1173,33 @@
 }
 @keyframes agy-planning-orb { to { mask-position: right center; } }
 
+/* The live summary is plain text; the other running captions already have the native shimmer. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html[data-agy-pure-sidebar] [data-testid="worked-for-collapsible"] > [data-agy-live-summary] {
+    background: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%) 100% center / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: agy-tool-summary-shimmer 1.9s linear infinite;
+  }
+}
+@keyframes agy-tool-summary-shimmer { to { background-position-x: 0%; } }
+
+/* Fade the outgoing caption over the live label without moving the orb or the elapsed time. */
+[data-agy-previous-tool-label] { position: relative; }
+[data-agy-previous-tool-label]::after {
+  content: attr(data-agy-previous-tool-label) / "";
+  position: absolute;
+  left: var(--agy-tool-label-left);
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
 @property --agy-beam-angle {
   syntax: "<angle>";
   inherits: false;
@@ -1151,10 +1209,11 @@
   to { --agy-beam-angle: 1turn; }
 }
 @scope (html[data-agy-pure-sidebar][data-agy-composer-glow] [data-testid="agent-input-box"] > .surface-composer) {
-  :scope::before, :scope::after {
+  :scope[data-agy-processing] { border-color: transparent !important; }
+  :scope::before {
     content: "";
     position: absolute;
-    inset: -1px;
+    inset: calc(0px - var(--agy-composer-border-width, 0px));
     z-index: 2;
     border-radius: inherit;
     pointer-events: none;
@@ -1165,29 +1224,20 @@
     display: none;
     transition: opacity 320ms ease-in-out, display 320ms allow-discrete;
     animation: agy-composer-beam 1.96s linear infinite;
-  }
-  /* Sample the same moving colors for the hairline and its inward falloff. */
-  :scope::after {
-    padding: 1px;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-  }
-  :scope::before {
     --agy-mist-falloff: #000, #0009 5px, #0003 12px, transparent 20px;
     mask: linear-gradient(to right, var(--agy-mist-falloff)),
       linear-gradient(to left, var(--agy-mist-falloff)),
       linear-gradient(to bottom, var(--agy-mist-falloff)),
       linear-gradient(to top, var(--agy-mist-falloff));
-    --agy-beam-opacity: .36;
   }
-  :scope[data-agy-processing]::before, :scope[data-agy-processing]::after {
+  :scope[data-agy-processing]::before {
     display: block;
-    opacity: var(--agy-beam-opacity, 1);
+    opacity: .36;
     transition-duration: 500ms;
     @starting-style { opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    :scope::before, :scope::after { animation: none; transition: none; }
+    :scope::before { animation: none; transition: none; }
   }
 }
 

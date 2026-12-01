@@ -2,7 +2,7 @@
 function mountSidebar(css, version, localize) {
   const navSelector = '[data-testid="sidebar-split"] [role="navigation"]';
   const nav = document.querySelector(navSelector);
-  if (!nav?.closest('.agy-shell') && !document.querySelector('.settings-modal-container')) return null;
+  if (!document.querySelector('.agy-shell,.settings-modal-container')) return null;
   const previous = globalThis.__agyPureSidebar;
   if (previous?.version === version && previous.nav === nav) return version;
   previous?.remove();
