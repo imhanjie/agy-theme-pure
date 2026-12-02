@@ -1,6 +1,6 @@
 {
   "name": "agy-theme-pure",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "macOS 与 Windows Antigravity 桌面工作台明暗主题与多语言界面本地化加载器",
   "private": true,
   "type": "module",
@@ -50,6 +50,8 @@
     "workbench-resource.mjs",
     "language.js",
     "settings.js",
+    "prompts.js",
+    "prompt-store.mjs",
     "sidebar.js",
     "sidebar.css",
     "planning-orb.png",

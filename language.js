@@ -37,7 +37,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   const archiveText = lookup('archiveNotification');
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
-    '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
+    '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', '[data-testid=terminal-surface]',
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',

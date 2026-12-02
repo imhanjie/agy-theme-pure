@@ -11,6 +11,7 @@ import WebSocket from 'ws';
 import {fileURLToPath} from 'node:url';
 import {appDir, installRoot, migratePreferences, preferencesPath} from './deployment.mjs';
 import {applyRelease, automaticUpdateChecks, checkRelease} from './updater.mjs';
+import {createPromptStore} from './prompt-store.mjs';
 import {createSessionUsageReader} from './session-usage.mjs';
 import {createAudioMeter} from './audio-meter.mjs';
 import { normalizePreference, systemDefaultLocale } from './preferences.mjs';
@@ -136,6 +137,10 @@ async function renderer(page) {
     if (msg.method === 'Runtime.executionContextsCleared' ||
         (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext))
       mainContext = undefined;
+    if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
+        event.name === '__agyPurePrompts') {
+      void respondToPrompts(event);
+    }
     if (msg.method === 'Runtime.bindingCalled' && event.executionContextId === mainContext &&
         event.name === '__agyPureSaveLanguage' && event.payload.length < 512) {
       try {
@@ -171,12 +176,24 @@ async function renderer(page) {
     if (reply.exceptionDetails) throw Error(reply.exceptionDetails.text);
     return reply.result.value;
   }
+  async function respondToPrompts(event) {
+    try {
+      const {requestId, ...request} = JSON.parse(event.payload);
+      if (typeof requestId !== 'string' || requestId.length !== 36) return;
+      const result = await promptStore(request).then(items => ({items}), () => ({error: true}));
+      await command('Runtime.evaluate', {
+        contextId: event.executionContextId,
+        expression: `window.dispatchEvent(new CustomEvent('agy-prompt-result', {detail: ${JSON.stringify({requestId, ...result})}}))`
+      });
+    } catch { /* The document may have closed while the request was pending. */ }
+  }
   try {
     await command('Fetch.enable', {patterns:[{urlPattern:workbenchResource, resourceType:'Script', requestStage:'Response'}]});
     frameId = (await command('Page.getFrameTree', {})).frameTree.frame.id;
     await command('Runtime.enable', {});
     await command('Runtime.addBinding', {name: '__agyPureSaveLanguage'});
     await command('Runtime.addBinding', {name: '__agyPureUpdate'});
+    await command('Runtime.addBinding', {name: '__agyPurePrompts'});
   } catch (error) {
     close();
     throw error;
@@ -217,6 +234,7 @@ async function renderer(page) {
 
 const preferenceDir = installRoot;
 const preferenceFile = preferencesPath;
+const promptStore = createPromptStore(join(preferenceDir, 'prompts.json'));
 await migratePreferences();
 const pidFile = join(preferenceDir, 'runner.pid');
 let palettes = initialPalettes;
@@ -299,31 +317,31 @@ function paletteStyles(themes) {
 const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
-  const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
-  const [stylesheet, sidebar, language, settings, manifest, paletteSource, ...translations] = await Promise.all(
+  const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'prompts.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
+  const [stylesheet, sidebar, language, settings, prompts, manifest, paletteSource, ...translations] = await Promise.all(
     assetNames.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
   const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}';
-  const hash = createHash('sha256').update(css).update(sidebar).update(language).update(settings)
+  const hash = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(prompts)
     .update(paletteSource).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
   for (const translation of translations) hash.update(translation);
   const version = hash.digest('hex');
   if (cachedAssets?.version === version) return cachedAssets;
   const catalogs = Object.fromEntries(locales.map((locale, i) => [locale, JSON.parse(translations[i])]));
-  cachedAssets = {css, sidebar, language, settings, catalogSource: JSON.stringify(catalogs), version, pluginVersion, options};
+  cachedAssets = {css, sidebar, language, settings, prompts, catalogSource: JSON.stringify(catalogs), version, pluginVersion, options};
   return cachedAssets;
 }
 
 async function bundle() {
-  const { css, sidebar, language, settings, catalogSource, version, pluginVersion, options } = await readAssets();
+  const { css, sidebar, language, settings, prompts, catalogSource, version, pluginVersion, options } = await readAssets();
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
     const catalogs = ${catalogSource};
     const formatMessage = ${formatMessage};
     const localize = (locale, id, values) => formatMessage(catalogs[locale]?.plugin[id] ?? catalogs.en.plugin[id], values);
-    (${sidebar})(${JSON.stringify(css)}, version, localize);
+    (${sidebar})(${JSON.stringify(css)}, version, localize, (${prompts}));
     (${language})(catalogs, ${JSON.stringify(preference)}, version, (${normalizePreference}), (${settings}), ${JSON.stringify(pluginVersion)}, ${JSON.stringify(options)}, localize, formatMessage);
     return version;})()`;
   return {version, source};

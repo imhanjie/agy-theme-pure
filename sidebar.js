@@ -1,5 +1,5 @@
 // Invoked inside a verified Antigravity document by the local loader.
-function mountSidebar(css, version, localize) {
+function mountSidebar(css, version, localize, installPrompts) {
   const navSelector = '[data-testid="sidebar-split"] [role="navigation"]';
   const nav = document.querySelector(navSelector);
   if (!document.querySelector('.agy-shell,.settings-modal-container')) return null;
@@ -13,8 +13,10 @@ function mountSidebar(css, version, localize) {
   style.textContent = css;
   document.head.append(style);
   root.setAttribute('data-agy-pure-sidebar', /^Win/.test(navigator.platform) ? 'windows' : '');
+  const removePrompts = installPrompts(t);
   if (!nav) {
     globalThis.__agyPureSidebar = {nav, version, remove() {
+      removePrompts();
       style.remove();
       root.removeAttribute('data-agy-pure-sidebar');
       delete globalThis.__agyPureSidebar;
@@ -861,6 +863,7 @@ function mountSidebar(css, version, localize) {
       usageUI.remove();
       home.remove();
       projectStyle.remove();
+      removePrompts();
       style.remove();
       root.removeAttribute('data-agy-pure-sidebar');
       root.style.removeProperty('--agy-pure-width');
