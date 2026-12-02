@@ -194,30 +194,41 @@ function installPrompts(t) {
     if (pending && (pending.action !== 'list' || action === 'list')) return;
     clearTimeout(timeout);
     const requestId = crypto.randomUUID();
-    pending = {requestId, action};
-    panel.inert = action !== 'list';
-    const fail = () => finish({requestId, error: true});
-    timeout = setTimeout(fail, 8000);
+    const submit = action !== 'list' ? panel.querySelector('footer button:last-child') : null;
+    const view = panel.querySelector('header');
+    const field = submit && panel.querySelector('textarea');
+    pending = {requestId, action, submit, view, field};
+    if (submit) submit.disabled = true;
+    if (field) field.readOnly = true;
+    const fail = () => finish({requestId, error: 'disconnected'});
+    timeout = setTimeout(fail, 1200);
     try { window.__agyPurePrompts(JSON.stringify({requestId, action, id: item?.id, previous: item?.text, text})); }
     catch { fail(); }
   }
   function finish(result) {
     if (!pending || result?.requestId !== pending.requestId) return;
-    const reading = pending.action === 'list';
     clearTimeout(timeout);
+    if (result.received) {
+      timeout = setTimeout(() => finish({requestId: result.requestId, error: true}), 8000);
+      return;
+    }
+    const reading = pending.action === 'list';
+    const sameView = panel.querySelector('header') === pending.view;
+    if (pending.submit) pending.submit.disabled = false;
+    if (pending.field) pending.field.readOnly = false;
     pending = null;
-    panel.inert = false;
     if (result.error) {
-      if (active) notice('error');
-      if (!reading) refreshItems();
+      if (active && sameView) notice(result.error === 'disconnected' ? 'disconnected' : 'error');
+      if (!reading && result.error !== 'disconnected') refreshItems();
       return;
     }
     const changed = !items || items.length !== result.items.length ||
       items.some((item, i) => item.id !== result.items[i].id || item.text !== result.items[i].text);
     items = result.items;
     const rows = panel.querySelector('.agy-prompt-list');
+    const staleList = rows && (changed || panel.querySelector('[data-prompt-text="disconnected"], [data-prompt-text="error"]'));
     // Refresh a visible list, but never replace an open editor with a background read.
-    if (!reading || (rows && changed) || !panel.querySelector('header')) {
+    if ((!reading && sameView) || staleList || !panel.querySelector('header')) {
       const wasEmpty = !rows;
       list();
       if (active && (!reading || wasEmpty)) focusList();

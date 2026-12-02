@@ -180,11 +180,13 @@ async function renderer(page) {
     try {
       const {requestId, ...request} = JSON.parse(event.payload);
       if (typeof requestId !== 'string' || requestId.length !== 36) return;
-      const result = await promptStore(request).then(items => ({items}), () => ({error: true}));
-      await command('Runtime.evaluate', {
+      const reply = detail => command('Runtime.evaluate', {
         contextId: event.executionContextId,
-        expression: `window.dispatchEvent(new CustomEvent('agy-prompt-result', {detail: ${JSON.stringify({requestId, ...result})}}))`
+        expression: `window.dispatchEvent(new CustomEvent('agy-prompt-result', {detail: ${JSON.stringify({requestId, ...detail})}}))`
       });
+      await reply({received: true});
+      const result = await promptStore(request).then(items => ({items}), () => ({error: true}));
+      await reply(result);
     } catch { /* The document may have closed while the request was pending. */ }
   }
   try {

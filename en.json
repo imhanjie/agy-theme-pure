@@ -1637,6 +1637,7 @@
     "prompts.save": "Save",
     "prompts.empty": "No saved prompts yet.",
     "prompts.confirmDelete": "Delete this prompt?",
+    "prompts.disconnected": "The theme loader is not responding. Make sure it is running and try again.",
     "prompts.error": "Couldn’t load or save your prompts. Reopen the list and try again.",
     "home.tooltip": "Return to current conversation",
     "home.label": "Home, return to current conversation",

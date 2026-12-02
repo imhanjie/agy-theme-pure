@@ -1637,6 +1637,7 @@
     "prompts.save": "保存",
     "prompts.empty": "保存したプロンプトはまだありません。",
     "prompts.confirmDelete": "このプロンプトを削除しますか？",
+    "prompts.disconnected": "テーマローダーが応答していません。起動していることを確認してから、もう一度お試しください。",
     "prompts.error": "プロンプトの読み込みまたは保存に失敗しました。一覧を開き直して再試行してください。",
     "home.tooltip": "現在の会話に戻る",
     "home.label": "ホーム、現在の会話に戻る",

@@ -1637,6 +1637,7 @@
     "prompts.save": "儲存",
     "prompts.empty": "尚未儲存任何提示詞。",
     "prompts.confirmDelete": "刪除這則提示詞？",
+    "prompts.disconnected": "主題載入器沒有回應，請確認它正在執行後再試一次。",
     "prompts.error": "無法讀取或儲存提示詞，請重新開啟清單後再試一次。",
     "home.tooltip": "返回目前對話",
     "home.label": "主頁，返回目前對話",
