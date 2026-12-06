@@ -74,7 +74,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
 
   function update() {
     if (!view) return;
-    const {locale, smoothing, palette, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
+    const {enabled, locale, smoothing, palette, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
     const title = t('settings.menuLabel');
     view.button.textContent = title;
     view.page.querySelector('#agy-plugin-settings-heading').textContent = title;
@@ -82,6 +82,11 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     view.page.querySelector('[for="agy-interface-language"]').textContent = t('settings.displayLanguage');
     view.page.querySelector('[for="agy-font-smoothing"]').textContent = t('settings.fontSmoothing');
     view.page.querySelector('[for="agy-color-palette"]').textContent = t('settings.colorScheme');
+    view.enabled.labels[0].textContent = t('settings.enablePure');
+    view.enabled.checked = enabled;
+    view.page.querySelector('#agy-reload-hint').textContent = t('settings.reloadHint');
+    for (const control of [view.smoothing, view.palette, view.glow, view.contextUsage, view.geminiQuota, view.audio, view.autoCheck])
+      control.closest('.agy-setting').hidden = !enabled;
     view.language.value = locale;
     view.smoothing.checked = smoothing;
     view.glow.labels[0].textContent = t('settings.composerGlow');
@@ -136,6 +141,8 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     page.setAttribute('aria-labelledby', 'agy-plugin-settings-heading');
     page.innerHTML = `<div class="mx-auto w-full max-w-2xl">
       <h2 id="agy-plugin-settings-heading" tabindex="-1"></h2>
+      <div class="agy-setting"><div><label for="agy-enable-pure"></label><div id="agy-reload-hint"></div></div>
+        <input id="agy-enable-pure" type="checkbox" role="switch" aria-describedby="agy-reload-hint"></div>
       <div class="agy-setting"><label for="agy-interface-language"></label>
         <select id="agy-interface-language">
           <option value="en" lang="en">English</option>
@@ -175,8 +182,9 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
       #agy-plugin-settings-page { box-sizing: border-box; height: 100%; width: 100%; overflow: auto; padding: 2rem clamp(1rem, 4vw, 3rem); }
       #agy-plugin-settings-heading { margin: 0 0 1rem; font-size: 1.25rem; font-weight: 600; outline: none; }
       .agy-setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; border-bottom: 1px solid var(--border); }
+      .agy-setting[hidden] { display: none; }
       .agy-setting a { color: var(--link, currentColor); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .15em; }
-      #agy-audio-hint { font-size: .85em; color: var(--muted-foreground); margin: .2rem 0 .4rem; }
+      #agy-reload-hint, #agy-audio-hint { font-size: .85em; color: var(--muted-foreground); margin: .2rem 0 .4rem; }
       .agy-update-actions { display: flex; align-items: center; gap: .75rem; }
       .agy-update-actions button { padding: .3rem .65rem; border: 1px solid var(--border); border-radius: .5rem; cursor: pointer; }
       .agy-update-actions button:disabled { opacity: .6; cursor: default; }
@@ -203,6 +211,11 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
       release = {...release, status: apply ? 'installing' : 'checking'};
       updateRelease();
     });
+    const enabled = page.querySelector('#agy-enable-pure');
+    enabled.addEventListener('change', () => {
+      try { sessionStorage.setItem('agy-pure:reopen-settings', '1'); } catch {}
+      save({enabled: enabled.checked});
+    });
     const autoCheck = page.querySelector('#agy-auto-check-updates');
     autoCheck.addEventListener('change', () => save({autoCheckUpdates: autoCheck.checked}));
     const audio = page.querySelector('#agy-audio-visualizer');
@@ -225,13 +238,19 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     const onNavigate = event => {
       if (!page.hidden && !entry.contains(event.target) && event.target.closest('button, a, input')) show(false);
     };
-    view = {sidebar, content, entry, button, page, style, language, smoothing, palette, glow, contextUsage, geminiQuota, audio, audioHint, autoCheck, action, status, notes, onNavigate};
+    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, glow, contextUsage, geminiQuota, audio, audioHint, autoCheck, action, status, notes, onNavigate};
     button.addEventListener('click', () => show(true));
     sidebar.addEventListener('click', onNavigate, true);
     document.head.append(style);
     anchor.parentElement.append(entry);
     content.append(page);
     update();
+    try {
+      if (sessionStorage.getItem('agy-pure:reopen-settings')) {
+        openOnMount = true;
+        sessionStorage.removeItem('agy-pure:reopen-settings');
+      }
+    } catch {}
     if (openOnMount || justUpdated) show(true, openOnMount);
     openOnMount = false;
   }
@@ -251,4 +270,93 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     update();
   }
   return {mount, open, update, remove, setUpdateState, setAudioStatus, get revision() { return release.revision; }, detached: () => view && (!view.entry.isConnected || !view.page.isConnected)};
+}
+
+// Keep settings and shared preferences available even when the workbench is otherwise untouched.
+function mountWorkbench(preference, version, normalizePreference, palettes, pluginVersion, localize, createText, mountTheme) {
+  const previous = window.__agyPureLanguage;
+  if (previous?.version === version) {
+    previous.sync(preference);
+    return;
+  }
+  previous?.remove();
+  const key = 'agy-pure:display-language';
+  let pref = preference;
+  try {
+    const saved = normalizePreference(JSON.parse(localStorage.getItem(key)), palettes);
+    if (saved && saved.time > pref.time) pref = saved;
+  } catch {}
+  let text, textUsesTheme;
+  const root = document.documentElement;
+  const themeAttributes = ['data-agy-palette', 'data-agy-font-smoothing', 'data-agy-composer-glow',
+    'data-agy-audio-visualizer', 'data-agy-context-usage', 'data-agy-gemini-quota'];
+  const settings = createSettings(pluginVersion, palettes, () => pref, change => {
+    sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
+    window.__agyPureSaveLanguage?.(JSON.stringify(pref));
+  }, localize);
+
+  function sync(input) {
+    const value = normalizePreference(input, palettes);
+    if (!value || value.time < pref.time) return;
+    pref = value;
+    if (value.time) {
+      try {
+        const json = JSON.stringify(value);
+        if (localStorage.getItem(key) !== json) localStorage.setItem(key, json);
+      } catch {}
+    }
+    if (value.enabled) {
+      root.dataset.agyPalette = value.palette;
+      root.dataset.agyFontSmoothing = value.smoothing ? 'on' : 'off';
+      root.toggleAttribute('data-agy-composer-glow', value.composerGlow);
+      root.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);
+      root.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
+      root.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
+    } else {
+      window.__agyPureSidebar?.remove();
+      for (const attr of themeAttributes) root.removeAttribute(attr);
+    }
+    const translate = value.locale !== 'en';
+    if (text && (textUsesTheme !== value.enabled || !value.enabled && !translate)) {
+      text.remove();
+      text = undefined;
+    }
+    if (value.enabled || translate) {
+      textUsesTheme = value.enabled;
+      text ??= createText(value.enabled);
+      text.setLocale(translate ? value.locale : '');
+    }
+    if (value.enabled) mountTheme?.();
+    settings.update();
+  }
+
+  const onStorage = event => {
+    if (event.key === key && event.newValue) { try { sync(JSON.parse(event.newValue)); } catch {} }
+  };
+  window.addEventListener('storage', onStorage);
+  sync(pref);
+  settings.mount();
+  const selector = '[data-testid=settings-sidebar], [data-testid=settings-nav-item-Appearance]';
+  const observer = new MutationObserver(records => {
+    if (settings.detached() || records.some(({target, addedNodes}) =>
+      !target.closest('[data-agy-plugin-settings]') && (target.closest('[data-testid=settings-sidebar]') ||
+        Array.from(addedNodes).some(n => n.nodeType === 1 && (n.matches(selector) || n.querySelector(selector)))))) settings.mount();
+  });
+  observer.observe(document.body, {subtree:true, childList:true});
+  window.__agyPureLanguage = {
+    version, sync, get preference() { return pref; },
+    get paletteCanvas() { return pref.enabled ? palettes[pref.palette].canvas : undefined; },
+    menuLabel: (id, label) => text?.menuLabel(id, label) ?? label,
+    openThemeSettings: settings.open, setUpdateState: settings.setUpdateState, setAudioStatus: settings.setAudioStatus,
+    get updateRevision() { return settings.revision; },
+    remove() {
+      observer.disconnect();
+      window.removeEventListener('storage', onStorage);
+      text?.remove();
+      settings.remove();
+      for (const attr of themeAttributes) root.removeAttribute(attr);
+      root.removeAttribute('data-agy-update-available');
+      delete window.__agyPureLanguage;
+    }
+  };
 }

@@ -1,16 +1,9 @@
 // Runs in the workbench renderer. Only owned UI strings are eligible for translation.
-function mountLanguage(catalogs, preference, version, normalizePreference, createSettings, pluginVersion, palettes, localize, formatMessage) {
-  const previous = window.__agyPureLanguage;
-  if (previous?.version === version) {
-    previous.sync(preference);
-    return;
-  }
-  previous?.remove();
-  const key = 'agy-pure:display-language';
+function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const originalLang = document.documentElement.getAttribute('lang');
   const attributes = ['aria-label', 'title', 'placeholder', 'aria-description', 'data-tooltip-content', 'data-tooltip', 'data-placeholder', 'data-slot-out'];
   const normalize = text => text.trim().toLowerCase().replace(/…/g, '...').replace(/’/g, "'").replace(/\s+/g, ' ');
-  let current = '';
+  let current;
   let dictionary;
   const t = (source, values) => formatMessage(Object.hasOwn(dictionary.phrases, source) ? dictionary.phrases[source] : source, values);
   const lookup = section => {
@@ -26,13 +19,6 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   const feedbackConfirmation = lookup('feedbackConfirmation');
   const settings = lookup('settings');
   const original = new WeakMap();
-  let pref = preference;
-
-  try {
-    const saved = normalizePreference(JSON.parse(localStorage.getItem(key)), palettes);
-    if (saved && saved.time > pref.time) pref = saved;
-  } catch { /* local storage can be unavailable in temporary windows */ }
-
   const settingPage = '.settings-modal-container';
   const archiveToast = '[data-testid="toast-notification"][data-notification-tag^="archive-conversation-"]';
   const forkToast = '[data-testid="toast-notification"][data-notification-tag^="conversation-fork-"]';
@@ -98,6 +84,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   let labelFrame = 0;
 
   function queueLabel(label) {
+    if (!themeEnabled) return;
     pendingLabels.add(label);
     if (!labelFrame) labelFrame = requestAnimationFrame(() => refreshLabels(true));
   }
@@ -211,7 +198,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   }
 
   function menuLabel(id, label) {
-    if (current === 'en' || typeof label !== 'string') return label;
+    if (!current || current === 'en' || typeof label !== 'string') return label;
     if (id === 'message-timestamp') return relativeTime(normalize(label)) ?? label;
     if (!menuActions.has(id) && !/^(?:copy-[a-z-]+|(?:copy|split|fork)-\d+|open-(?:link-)?in-[a-z-]+|link-context-menu-[a-z-]+)$/.test(id)) return label;
     const key = normalize(label);
@@ -958,40 +945,28 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     }
   }
 
-  const settingsUI = createSettings(pluginVersion, palettes, () => pref, change => {
-    sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
-    window.__agyPureSaveLanguage?.(JSON.stringify(pref));
-  }, localize);
-
-  function sync(input) {
-    const value = normalizePreference(input, palettes);
-    if (!value || value.time < pref.time) return;
-    pref = value;
-    document.documentElement.dataset.agyPalette = value.palette;
-    document.documentElement.dataset.agyFontSmoothing = value.smoothing ? 'on' : 'off';
-    document.documentElement.toggleAttribute('data-agy-composer-glow', value.composerGlow);
-    document.documentElement.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);
-    document.documentElement.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
-    document.documentElement.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
-    settingsUI.update();
-    if (value.time) {
-      try { const json = JSON.stringify(value); if (localStorage.getItem(key) !== json) localStorage.setItem(key,json); } catch {}
+  // Only command descriptions need translation-specific CSS.
+  const descriptions = document.createElement('style');
+  descriptions.textContent = `[data-agy-command-description] { direction: ltr; }
+    [data-agy-command-description] > span { display: none; }
+    [data-agy-command-description]::before { content: attr(data-agy-command-description); }`;
+  function setLocale(locale) {
+    if (locale === current) return;
+    current = locale;
+    dictionary = catalogs[locale]?.host;
+    if (locale) {
+      document.documentElement.lang = locale;
+      if (!descriptions.isConnected) document.head.append(descriptions);
+    } else {
+      if (originalLang == null) document.documentElement.removeAttribute('lang');
+      else document.documentElement.lang = originalLang;
+      descriptions.remove();
     }
-    if (current === value.locale) return;
-    current = value.locale;
-    dictionary = catalogs[current].host;
-    document.documentElement.lang = current;
     visit(document.body);
-    settingsUI.mount();
+    refreshLabels(false);
   }
-  const onStorage = event => {
-    if (event.key === key && event.newValue) { try { sync(JSON.parse(event.newValue)); } catch {} }
-  };
-  sync(pref);
-  refreshLabels(false);
   const observer = new MutationObserver(records => {
     const added = new Set();
-    let checkSettings = false;
     for (const record of records) {
       if ((record.target.nodeType === 1 ? record.target : record.target.parentElement)?.closest('[data-agy-plugin-settings]')) continue;
       if (record.type === 'attributes') { element(record.target); continue; }
@@ -1007,45 +982,28 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
         const label = targetElement.querySelector(':scope > span.truncate')?.firstChild;
         if (label?.nodeType === Node.TEXT_NODE) field(label, '', true);
       }
-      if (targetElement?.closest('[data-testid=settings-sidebar]') || settingsUI.detached()) checkSettings = true;
       for (const n of record.addedNodes) {
         if (!n.isConnected) continue;
         added.add(n);
-        if (n.nodeType === 1 && (n.matches('.settings-modal-container,[data-testid=settings-sidebar],h2') ||
-            n.querySelector('.settings-modal-container,[data-testid=settings-sidebar],#project4kMode,h2'))) checkSettings = true;
       }
     }
     for (const node of added) if (!added.has(node.parentNode)) visit(node);
     if (!labelFrame && [...toolRows.values()].some(state => !state.label.isConnected)) refreshLabels(false);
-    if (checkSettings) settingsUI.mount();
   });
   observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:attributes});
-  window.addEventListener('storage', onStorage);
-  window.__agyPureLanguage = {
-    openThemeSettings: settingsUI.open,
-    setAudioStatus: settingsUI.setAudioStatus, setUpdateState: settingsUI.setUpdateState, get updateRevision() { return settingsUI.revision; },
-    version, menuLabel, get preference() { return pref; }, sync,
-    get paletteCanvas() { return palettes[pref.palette].canvas; },
+  return {
+    setLocale, menuLabel,
     remove() {
       observer.disconnect();
       labelSizes.disconnect();
-      window.removeEventListener('storage', onStorage);
+      descriptions.remove();
       current = '';
       visit(document.body);
       cancelAnimationFrame(labelFrame);
       for (const state of toolRows.values()) state.stop?.();
-      settingsUI.remove();
-      document.documentElement.removeAttribute('data-agy-update-available');
-      delete document.documentElement.dataset.agyPalette;
-      delete document.documentElement.dataset.agyFontSmoothing;
-      document.documentElement.removeAttribute('data-agy-composer-glow');
-      document.documentElement.removeAttribute('data-agy-audio-visualizer');
-      delete document.documentElement.dataset.agyContextUsage;
-      delete document.documentElement.dataset.agyGeminiQuota;
       for (const el of document.querySelectorAll('[data-agy-history]')) el.removeAttribute('data-agy-history');
       for (const el of document.querySelectorAll('[data-agy-fork-source]')) el.removeAttribute('data-agy-fork-source');
       if (originalLang == null) document.documentElement.removeAttribute('lang'); else document.documentElement.lang = originalLang;
-      delete window.__agyPureLanguage;
     }
   };
 }

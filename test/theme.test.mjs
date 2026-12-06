@@ -26,10 +26,10 @@ test('first launch uses only the first macOS language, with English as the fallb
 
 test('legacy preferences keep the language and use the current appearance defaults', () => {
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', palette: 'classic', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, autoCheckUpdates: true, time: 9
+    locale: 'en', enabled: true, palette: 'classic', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, autoCheckUpdates: true, time: 9
   });
   assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
-  const classic = {locale: 'zh-CN', palette: 'classic', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
+  const classic = {locale: 'zh-CN', enabled: true, palette: 'classic', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
   assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false});
@@ -42,6 +42,19 @@ test('legacy preferences keep the language and use the current appearance defaul
   assert.equal(normalizePreference({...classic, smoothing: 'false'}), null);
   assert.equal(normalizePreference({...classic, palette: 'unknown'}), null);
   assert.equal(normalizePreference({...classic, palette: 'sage'}).palette, 'sage');
+});
+
+test('language selection is independent of appearance and migrates the previous translation switch', () => {
+  for (const enabled of [true, false]) for (const locale of ['en', 'zh-CN', 'ja']) {
+    const pref = normalizePreference({enabled, locale, time:12, palette:'sage'});
+    assert.equal(pref.enabled, enabled);
+    assert.equal(pref.locale, locale);
+    assert.deepEqual(normalizePreference({...pref, translationEnabled:true}), pref);
+    assert.deepEqual(normalizePreference({...pref, translationEnabled:false}), {...pref, locale:'en'});
+    assert.equal(Object.hasOwn(pref, 'translationEnabled'), false);
+  }
+  for (const key of ['enabled', 'translationEnabled'])
+    assert.equal(normalizePreference({locale:'en', time:1, [key]:'false'}), null);
 });
 
 test('each locale has the same English host sources, plugin IDs and placeholders', async () => {
@@ -87,6 +100,10 @@ test('patchWorkbenchScript patches dark preset and native menu serializer once',
   assert.equal(result.menuPatched, true);
   assert.match(result.body, /get background\(\)/);
   assert.match(result.body, /__agyPureLanguage\?\.menuLabel\(d\.id,d\.label\)\?\?d\.label/);
+  const original = sample + '\nalign:"end",offset:6,"data-testid":"permissions-menu"';
+  const disabled = patchWorkbenchScript(original, 'classic', palettes, false);
+  assert.equal(disabled.darkPresetPatched, false);
+  assert.equal(disabled.body, original.replace('label:d.label,', 'label:globalThis.__agyPureLanguage?.menuLabel(d.id,d.label)??d.label,'));
   assert.equal(themeWorkbenchScript(sample), result.body);
 });
 

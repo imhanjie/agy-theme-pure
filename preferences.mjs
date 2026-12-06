@@ -25,8 +25,10 @@ export function systemDefaultLocale(preferred = preferredLanguages()) {
 export function normalizePreference(value, catalog = palettes) {
   if (!value || !['zh-CN', 'zh-TW', 'en', 'ja', 'ko'].includes(value.locale) ||
       !Number.isSafeInteger(value.time) || value.time < 0) return null;
-  const {palette = 'classic', smoothing = true, composerGlow = true, showContextUsage = true, showGeminiQuota = true, audioVisualizer = false, autoCheckUpdates = true} = value;
-  if (typeof palette !== 'string' || !Object.hasOwn(catalog, palette) || typeof smoothing !== 'boolean' ||
+  const {enabled = true, translationEnabled = true, palette = 'classic', smoothing = true, composerGlow = true, showContextUsage = true, showGeminiQuota = true, audioVisualizer = false, autoCheckUpdates = true} = value;
+  if (typeof enabled !== 'boolean' || typeof translationEnabled !== 'boolean' ||
+      typeof palette !== 'string' || !Object.hasOwn(catalog, palette) || typeof smoothing !== 'boolean' ||
       typeof composerGlow !== 'boolean' || typeof showContextUsage !== 'boolean' || typeof showGeminiQuota !== 'boolean' || typeof audioVisualizer !== 'boolean' || typeof autoCheckUpdates !== 'boolean') return null;
-  return {locale: value.locale, palette, smoothing, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer, autoCheckUpdates, time: value.time};
+  // Migrate an explicitly disabled translator to the original English interface.
+  return {locale: translationEnabled ? value.locale : 'en', enabled, palette, smoothing, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer, autoCheckUpdates, time: value.time};
 }

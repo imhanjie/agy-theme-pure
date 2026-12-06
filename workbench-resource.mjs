@@ -17,12 +17,16 @@ function uniqueMatch(source, pattern) {
   return first && matches.next().done ? first : undefined;
 }
 
-export function patchWorkbenchScript(source, initialPalette = 'classic', themes = palettes) {
+export function patchWorkbenchScript(source, initialPalette = 'classic', themes = palettes, themeEnabled = true) {
+  const menuPatched = source.includes(serializer) && source.indexOf(serializer) === source.lastIndexOf(serializer);
+  if (!themeEnabled) {
+    // The menu hook passes labels through when translation is switched off.
+    return {body: menuPatched ? source.replace(serializer, () => localized) : source, darkPresetPatched: false, menuPatched};
+  }
   const seed = uniqueMatch(source, darkSeed);
   const light = uniqueMatch(source, lightSeed);
   const renderer = uniqueMatch(source, palette);
   const darkPresetPatched = Boolean(seed && renderer);
-  const menuPatched = source.includes(serializer) && source.indexOf(serializer) === source.lastIndexOf(serializer);
   // The themed permission trigger sits on the left of the composer. Let the
   // native positioner align to that edge and handle collisions and submenus.
   let body = source.replace('align:"end",offset:6,"data-testid":"permissions-menu"',
@@ -66,16 +70,17 @@ export function themeWorkbenchScript(source) {
   return patchWorkbenchScript(source).body;
 }
 
-export async function themeWorkbenchResource(command, event, url, onWarning, initialPalette, themes) {
+export async function themeWorkbenchResource(command, event, url, onWarning, initialPalette, themes, themeEnabled = true) {
   const id = {requestId: event.requestId};
   let supplied = false;
   try {
     if (event.request.url !== url || event.request.method !== 'GET' || event.responseStatusCode !== 200) return;
     const result = await command('Fetch.getResponseBody', id);
     const script = result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body;
-    const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes);
-    if (!darkPresetPatched || !menuPatched) {
-      const skipped = [!darkPresetPatched && '默认深色预设', !menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
+    const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes, themeEnabled);
+    const missingPreset = themeEnabled && !darkPresetPatched;
+    if (missingPreset || !menuPatched) {
+      const skipped = [missingPreset && '默认深色预设', !menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
       onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2、2.36.0、2.38.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
     }
     if (body === script) return;

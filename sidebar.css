@@ -25,10 +25,6 @@
 .agy-pure-home, .agy-account-button, #agy-account-popover, .agy-quota-button, #agy-quota-panel { display: none; }
 .agy-context-meter { display: none; }
 
-[data-agy-command-description] { direction: ltr; }
-[data-agy-command-description] > span { display: none; }
-[data-agy-command-description]::before { content: attr(data-agy-command-description); }
-
 [data-testid="user-message-content"],
 [data-testid="agent-response"] [data-markdown-root] {
   font-size: calc(0.9375rem * var(--app-font-scale, 1) + var(--app-mobile-font-offset, 0rem));
