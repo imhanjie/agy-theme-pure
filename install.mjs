@@ -14,7 +14,7 @@ import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, ins
 import {locales, readCatalog} from './i18n.mjs';
 import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
 
-export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0'];
+export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0', '2.38.0'];
 export const VERIFIED_APP_VERSION = VERIFIED_APP_VERSIONS.at(-1);
 export const SERVICE_LABEL = 'com.agy-theme-pure.agent';
 

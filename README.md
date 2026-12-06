@@ -13,7 +13,7 @@
 
 ## 适配版本
 
-**Antigravity 2.37.0**
+**Antigravity 2.38.0**
 
 ## 特性
 

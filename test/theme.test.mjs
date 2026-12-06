@@ -198,3 +198,12 @@ test('2.36.0 native menu keeps action IDs and falls back to the original label',
     assert.equal(handlers.get(entry.id), item.onClick);
   }
 });
+
+test('navigator scroll coordinates match the themed pitch for both turns and groups', () => {
+  const source = 'var c=0,d=0,f=0,g=false;for(let h of items)a=h.kind==="dot"?11:17,g||(d=c,f=a,g=h.kind==="dot"&&h.index===index),c+=a;return{contentHeight:c,itemTop:d,itemHeight:f}';
+  const measure = new Function('document', 'getComputedStyle', 'items', 'index', 'a', patchWorkbenchScript(source).body);
+  const rows = Array.from({length:120}, (_, index) => ({kind:index % 2 ? 'dot' : 'bar', index}));
+  const run = spacing => measure({documentElement:{}}, () => ({getPropertyValue:() => spacing}), rows, 119);
+  assert.deepEqual(run('10px'), {contentHeight:1200,itemTop:1190,itemHeight:10});
+  assert.deepEqual(run(''), {contentHeight:1680,itemTop:1669,itemHeight:11});
+});

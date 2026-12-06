@@ -361,11 +361,143 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     }
   }
 
+  const credentials = lookup('credentials');
+  const credentialTemplates = Object.keys(catalogs.en.host.credentials).filter(key => key.includes('{')).map(key => {
+    const parts = key.split(/\{(\w+)\}/);
+    const pattern = parts.map((part, i) => i % 2 ? '(?<'+part+'>.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
+    return [key, new RegExp('^' + pattern + '$', 's')];
+  });
+  const credentialFields = '[data-testid="environment-env-vars-section"],[data-testid="environment-network-secrets-section"],[data-testid^="credential-"],[data-testid="credentials-error-banner"]';
+  const credentialDialog = ':is([data-modal-shell],[role=dialog]):has([data-testid="credential-modal"],[data-testid="delete-credential-modal"],[data-testid="mcp-config-modal"])';
+
+  function credentialText(source, word) {
+    const fixed = credentials.get(word);
+    if (fixed) return fixed;
+    for (const [key, pattern] of credentialTemplates) {
+      const args = pattern.exec(source)?.groups;
+      if (!args) continue;
+      if (args.owner) args.owner = args.owner.replace(/^(an Environment Variable|a Network Secret|another credential)(?= \("|$)/,
+        owner => credentials.get(normalize(owner)));
+      if (args.surface) args.surface = common.get(normalize(args.surface)) ?? args.surface;
+      return formatMessage(dictionary.credentials[key], args);
+    }
+    return settings.get(word) ?? common.get(word);
+  }
+
+  const scheduleDates = '[data-testid=automation-next-run],[data-testid=automation-last-run]';
+  const scheduleValues = '[data-testid=automation-schedule-value],[data-testid=schedule-repeat],[data-testid=schedule-repeat-option]';
+  function scheduleText(source) {
+    // The host formats wall-clock times in English after applying the schedule's time zone.
+    // Formatting the components in UTC keeps the selected hour unchanged on this device.
+    const time = value => value.replace(/\b(\d{1,2})(?::(\d{2}))? (AM|PM)\b/g, (_, h, m, period) =>
+      new Intl.DateTimeFormat(current, {hour:'numeric', minute:'2-digit', timeZone:'UTC'})
+        .format(Date.UTC(2000, 0, 1, +h % 12 + (period === 'PM' ? 12 : 0), +(m || 0))));
+    const day = value => {
+      if (/^(?:today|tomorrow|weekdays|weekends)$/i.test(value)) {
+        const key = value.toLowerCase();
+        return t(key === 'today' || key === 'tomorrow' ? key[0].toUpperCase() + key.slice(1) : key);
+      }
+      const days = value.replace(/(day)s\b/gi, '$1').split(/,? and |, /);
+      if (days.every(d => common.has(normalize(d)))) return days.map(d => common.get(normalize(d))).join('、');
+      return calendarDate(value) ?? value;
+    };
+    const calendarDate = value => {
+      const match = /^([A-Z][a-z]+) (\d{1,2})(?:, (\d{4}))?$/.exec(value);
+      if (!match) return;
+      const date = new Date(match[1] + ' ' + match[2] + ', ' + (match[3] ?? '2000') + ' 00:00:00 GMT');
+      if (!Number.isNaN(+date)) return date.toLocaleDateString(current, {month:'short',day:'numeric',year:match[3] ? 'numeric' : undefined,timeZone:'UTC'});
+    };
+    source = source.charAt(0).toUpperCase() + source.slice(1);
+    let m;
+    if ((m = /^Keep: (.+)$/.exec(source))) return t('Keep: {schedule}', {schedule:scheduleText(m[1]) ?? m[1]});
+    if ((m = /^Next run (?:on )?(.+) around (.+)$/.exec(source))) return t('Next run {day} around {time}', {day:day(m[1]),time:time(m[2])});
+    if ((m = /^(Today|Tomorrow|Yesterday) (.+)$/.exec(source))) return t('{time} ' + m[1].toLowerCase(), {time:time(m[2])});
+    if ((m = /^Monthly on the (\d+)(?:st|nd|rd|th) at (.+)$/.exec(source))) return t('Monthly on the {day} at {time}', {day:m[1],time:time(m[2]).replaceAll(' and ', '、')});
+    if ((m = /^(.+) at (\d.+ [AP]M)$/.exec(source))) {
+      const times = time(m[2]).replaceAll(' and ', '、');
+      return m[1] === 'Daily' ? t('Daily at {time}', {time:times}) : t('{days} at {time}', {days:day(m[1]),time:times});
+    }
+    if ((m = /^(Every .+?),? on (.+)$/.exec(source))) return t('{days} at {time}', {days:day(m[2]),time:scheduleText(m[1]) ?? m[1]});
+    if ((m = /^Every (\d+) (minutes|hours)$/.exec(source))) return t('Every {count} ' + m[2], {count:m[1]});
+    if ((m = /^Every hour at :(\d\d)$/.exec(source))) return t('Every hour at :{minute}', {minute:m[1]});
+    if ((m = /^Every hour, (.+) to (.+)$/.exec(source))) return t('Every hour, {from} to {to}', {from:time(m[1]),to:time(m[2])});
+    if ((m = /^(\d+)(?:st|nd|rd|th)$/.exec(source))) return t('{day}th', {day:m[1]});
+    if ((m = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (.+)$/.exec(source))) return day(m[1]) + ' ' + time(m[2]);
+    if ((m = /^([A-Z][a-z]+ \d{1,2}(?:, \d{4})?)(?:, (\d.+))?$/.exec(source))) {
+      const date = calendarDate(m[1]);
+      if (date) return m[2] ? date + ' ' + time(m[2]) : date;
+    }
+    if (common.has(normalize(source))) return common.get(normalize(source));
+    const formatted = time(source);
+    return formatted !== source ? formatted : undefined;
+  }
+
   function translation(el, value, attr, node) {
     const source = value.trim();
     if (attr && el.matches(markdownControl)) return hints.get(normalize(source)) ?? common.get(normalize(source));
     if (el.closest(excluded) || (el.closest('textarea,[contenteditable=true]') && !attr)) return;
     const word = normalize(source);
+    // A select popup can be portalled outside the settings dialog. Its trigger owns the listbox.
+    if (settings.has(word) && el.closest('[role=option]')) {
+      const list = el.closest('[role=listbox]');
+      if (list?.id && document.querySelector(settingPage + ' button[role=combobox][aria-controls="' + CSS.escape(list.id) + '"]'))
+        return settings.get(word);
+    }
+    if (!attr && el.matches('[data-testid=settings-search-empty]')) {
+      if (node === el.firstChild || node === el.lastChild) return t(source);
+      return;
+    }
+    if (el.closest('[data-testid=plugin-permission-row],[data-testid=plugin-permission-group]') && !el.closest('[data-testid=plugin-permission-name]')) {
+      const label = /^(Allowed in |Revoke: |Revoke all: )(.+)$/.exec(source);
+      if (label && (attr === 'aria-label' || el.matches('span.text-muted-foreground,span.text-sm'))) return t(label[1] + '{name}', {name:label[2]});
+    }
+    if (/^(Revoke all: |All \d+ will be revoked)/.test(source) && el.closest('[data-modal-shell],[role=dialog]')?.querySelector('[data-testid=plugin-permission-revoke-all-modal]')) {
+      const title = /^Revoke all: (.+)$/.exec(source);
+      if (title) return t('Revoke all: {name}', {name:title[1]});
+      const count = /^All (\d+) will be revoked\. The plugin will ask before doing this again\.$/.exec(source);
+      if (count) return t('All {count} will be revoked. The plugin will ask before doing this again.', {count:count[1]});
+    }
+    // Credential names, hosts, plugin field labels and editable values belong to the user.
+    if (!attr && el.closest('[data-testid^="credential-row-"]') && !el.closest('button,[data-testid=credential-auth-pill],[data-testid=credential-plugin-pill]') && (word !== 'global' || el.matches('span.font-medium.text-foreground'))) return;
+    if (!attr && el.closest('[data-testid=credential-host-chips],[data-testid=delete-credential-modal] strong,[data-testid=mcp-config-variable]')) return;
+    if (el.closest(credentialFields) || el.closest(credentialDialog) ||
+        (source.startsWith('Configure global network secrets') && el.closest(settingPage))) {
+      if (el.closest('[data-testid=delete-credential-modal]') && source === 'Are you sure you want to delete') return t(source);
+      return credentialText(source, word);
+    }
+    if (el.closest('[data-testid=automation-name]')) return;
+    const scheduleField = el.closest(scheduleDates + ',' + scheduleValues + ',[data-testid^="schedule-time"],[data-testid^="schedule-day-of-month"]');
+    // Only the first text node in the automation subtitle is the schedule. Later nodes are project names.
+    const subtitle = !attr && el.matches('[data-testid=sidecar-list] .truncate') && el.previousElementSibling?.querySelector('[data-testid=automation-name]');
+    if (subtitle && node !== el.firstChild) return;
+    if (subtitle || scheduleField && (!attr || attr === 'aria-label' || scheduleField.dataset.testid === 'automation-next-run' && attr === 'title')) {
+      const result = scheduleText(source);
+      if (result !== undefined) return result;
+    }
+    if (!attr && el.closest('[data-testid=automation-schedule-editor]')) {
+      if (word === 'on') return common.get('day of the week');
+      const button = el.closest('[role=group] button[aria-label]');
+      if (button && /^[MTWFS]$/.test(source)) {
+        const weekday = original.get(button)?.get('aria-label')?.source ?? button.getAttribute('aria-label');
+        const index = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].indexOf(weekday);
+        if (index >= 0) return new Intl.DateTimeFormat(current, {weekday:'narrow',timeZone:'UTC'}).format(Date.UTC(2000, 0, 2 + index));
+      }
+    }
+    if (el.closest('[data-testid^="schedule-custom-unit"]') && ['week','month'].includes(word)) return t(word);
+    if (el.closest('[data-testid=automation-model-value]') && source.includes(' · This computer')) {
+      return source.replace(/ · This computer( · Same conversation)?$/, (_, same) =>
+        ' · ' + common.get('this computer') + (same ? ' · ' + t('Same conversation') : ''));
+    }
+    if (source.startsWith('Connect an account for ') && el.closest('[data-testid*=consent-callout],[data-testid=new-sidecar-modal]')) {
+      const consent = /^Connect an account for (.+) so the agent can run automations while you're offline\.$/.exec(source);
+      if (consent) return t("Connect an account for {services} so the agent can run automations while you're offline.", {services:consent[1]});
+    }
+    if (el.closest('[data-testid=new-sidecar-summary]')) {
+      const step = /^Step (\d+) of (\d+)$/.exec(source);
+      if (step) return t('Step {step} of {total}', {step:step[1],total:step[2]});
+      const parts = source.split(' · ');
+      if (parts.length === 2) return (scheduleText(parts[0]) ?? parts[0]) + ' · ' + (common.get(normalize(parts[1])) ?? parts[1]);
+    }
     if (!attr && el.closest(archiveToast) && archiveText.has(word)) return archiveText.get(word);
     if (el.closest('.mt-4 > .flex-col.gap-3:has(> .flex-col > .rounded-full > [title])')) {
       // Expanded rows contain user-defined rule, skill, server and tool names.
@@ -583,7 +715,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     if (word === 'at' && el.closest('[data-testid*=schedule], [data-testid=new-sidecar-modal]')) return '';
     if (/^required to (create|continue): /i.test(source) && el.closest('[data-testid=new-sidecar-modal]')) {
       const [action, rest] = source.split(': ');
-      const fields = rest.split(', ').map(f => ({title:t('title'),instructions:t('instructions'),project:t('project'),name:t('name'),trigger:t('trigger')})[f]);
+      const fields = rest.split(', ').map(f => Object.hasOwn(dictionary.phrases, f) ? t(f) : undefined);
       if (fields.every(Boolean)) return t(action.toLowerCase().endsWith('create') ? 'Required to create: {fields}' : 'Required to continue: {fields}', {fields: fields.join('、')});
     }
     if (el.closest(settingPage) && word.startsWith('you have used ')) {
@@ -627,7 +759,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     }
     if (el.closest('[data-testid^="settings-nav-item-"]')) {
       const tab = el.closest('[data-testid^="settings-nav-item-"]').dataset.testid.slice('settings-nav-item-'.length);
-      if (!['General','App','Appearance','Shortcuts','Notifications','Models','Browser','Conversations','Provide Feedback','Developer','Agents','Environments','Running'].includes(tab)) return;
+      if (!['General','App','Appearance','Shortcuts','Notifications','Models','Browser','Conversations','Provide Feedback','Developer','Agents','Environments','Credentials','Running'].includes(tab)) return;
     }
     if (!attr && el.closest('[data-testid=section-header][data-section-id^="convgroup:"]')) return;
     if (!attr && el.closest('[data-testid=model-selector-trigger]') && !/^(?:select model|no model selected|low|medium|high|very high|extra high|minimal)$/.test(word)) return;

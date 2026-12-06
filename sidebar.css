@@ -112,6 +112,7 @@
   :root[data-agy-pure-sidebar] {
     --agy-sidebar-hairline: 1px;
     --agy-rail: 52px;
+    --agy-turn-spacing: 10px;
     --agy-brand-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='14 21 178 196'%3E%3Cdefs%3E%3CclipPath id='a'%3E%3Cpath d='M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.5979 21.7824 61.2722 130.83 20.3793 170.484C5.50915 185.354 21.6185 189.071 31.5319 181.636C69.9464 155.614 67.4681 109.764 103.404 109.764C139.34 109.764 136.862 155.614 175.277 181.636Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpath d='M175.277 181.636C185.19 189.071 200.06 184.115 186.429 170.484C145.536 130.83 154.211 21.7824 103.404 21.7824C52.5979 21.7824 61.2722 130.83 20.3793 170.484C5.50915 185.354 21.6185 189.071 31.5319 181.636C69.9464 155.614 67.4681 109.764 103.404 109.764C139.34 109.764 136.862 155.614 175.277 181.636Z' fill='white'/%3E%3Cimage x='11' y='19' width='183' height='169' preserveAspectRatio='none' clip-path='url(%23a)' href='data:image/png;base64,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'/%3E%3C/svg%3E");
   }
   @media (min-resolution: 2dppx) {
@@ -209,9 +210,9 @@
       padding: 0 8px;
       border: 0;
       border-radius: 10px;
-      box-shadow: none;
+      box-shadow: none !important;
       color: var(--agy-text);
-      background: transparent;
+      background: transparent !important;
       font: var(--agy-sidebar-font);
     }
     [data-testid="new-conversation-button"] > :first-child:is(svg,span:has(> svg)) {
@@ -219,7 +220,7 @@
       background-color: currentColor;
       mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.5H4a2 2 0 0 0-2 2V12a2 2 0 0 0 2 2h7.5a2 2 0 0 0 2-2V8M6.2 9.9l.45-2.4L12 2.2a1.25 1.25 0 0 1 1.8 1.75L8.5 9.3z'/%3E%3C/svg%3E") center / contain no-repeat;
     }
-    [data-testid="new-conversation-button"]:hover { background: var(--agy-selected); }
+    [data-testid="new-conversation-button"]:is(:hover, :focus-visible) { background: var(--agy-hover) !important; }
     /* Use the existing navigation links as rail icons, with their accessible names intact. */
     :is([data-testid="automations-button"], [href$="/customizations"], [data-testid="settings-button"]) {
       position: absolute !important;
@@ -256,6 +257,23 @@
       background: var(--agy-selected);
     }
     .agy-pure-home[aria-current="page"] { --agy-rail-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M9.99957 2.49219C10.2762 2.49219 10.5529 2.52845 10.8223 2.60099C11.4643 2.77388 12.0243 3.22178 12.8506 3.85978L15.9336 6.23966C16.4744 6.65718 16.8499 6.93963 17.1231 7.30704C17.3536 7.61713 17.5254 7.96732 17.6299 8.33927C17.7434 8.74335 17.7481 9.17165 17.7481 9.76662L17.7481 13.9994C17.7481 14.4544 17.7481 14.8359 17.7227 15.1469C17.6966 15.4659 17.6397 15.7695 17.4932 16.057C17.2697 16.4955 16.9132 16.8521 16.4746 17.0756C16.1871 17.2221 15.8835 17.279 15.5645 17.3051C15.2566 17.3302 14.8796 17.3305 14.4304 17.3305H12.708C12.341 17.3304 12.0433 17.0324 12.043 16.6654V14.1654C12.043 13.0369 11.1276 12.1215 9.99906 12.1215C8.87075 12.1217 7.95609 13.0371 7.95609 14.1654V16.6654C7.95582 17.0325 7.65815 17.3305 7.29105 17.3305H5.56672C5.1182 17.3305 4.74117 17.3302 4.43363 17.3051C4.11474 17.279 3.81196 17.2221 3.52445 17.0756C3.08576 16.8521 2.72847 16.4957 2.50492 16.057C2.35843 15.7695 2.30248 15.4658 2.27641 15.1469C2.25103 14.836 2.25102 14.4546 2.25102 13.9996L2.25098 9.7663C2.25098 9.17148 2.2557 8.74329 2.36918 8.33927C2.47373 7.96728 2.6455 7.61715 2.87602 7.30704C3.14917 6.93965 3.52474 6.65713 4.06547 6.23966L7.14848 3.85978C7.97487 3.22175 8.53479 2.77387 9.1768 2.60099C9.44625 2.52846 9.72291 2.49219 9.99957 2.49219Z' fill='currentColor'/%3E%3C/svg%3E"); }
+    /* Some hosts wrap the link with its own options trigger. Position the pair as one tile. */
+    [data-testid="sidebar-navigation-items"] > :has(> [href$="/customizations"]) {
+      position: absolute;
+      inset: 95px auto auto 8px;
+      width: 36px;
+      height: 36px;
+      z-index: 2;
+
+      > [href$="/customizations"] { inset: 0; }
+      > [data-testid="plugins-nav-more-button"] {
+        z-index: 3;
+        top: 0;
+        right: -6px;
+        transform: none;
+        translate: none;
+      }
+    }
     [href$="/customizations"] {
       top: 95px;
       --agy-rail-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' clip-rule='evenodd' d='M10.5218 1.88086C15.7232 1.88086 18.3088 5.71869 18.3089 9.1875C18.3089 10.6634 17.6938 12.1653 16.6029 13.0332C16.0209 13.4961 15.3282 13.7559 14.5819 13.7559C13.9206 13.7559 13.2365 13.553 12.5521 13.1387C11.879 13.6753 11.0657 14.0422 10.1936 14.0422C9.36737 14.0422 8.56932 13.7115 7.91245 13.0293L7.87339 12.9893L6.60679 11.6572L6.54819 11.5889C6.42529 11.4313 6.36421 11.2419 6.36421 11.0528C6.36421 10.8234 6.45398 10.5944 6.63218 10.4229L6.84409 10.2178L5.85581 9.19824C5.73078 9.06911 5.66856 8.90218 5.66856 8.73543C5.66856 8.36769 5.96581 8.07053 6.33331 8.07053C6.50701 8.07053 6.68051 8.13805 6.81089 8.27246L7.8021 9.2959L9.59507 7.56934L8.60776 6.55078C8.48269 6.4216 8.42042 6.25464 8.42042 6.08787C8.42042 5.72058 8.71725 5.42345 9.0844 5.42345C9.25839 5.42345 9.43225 5.49124 9.56284 5.62598L10.5531 6.64746C10.8197 6.39135 10.9913 6.18925 11.3823 6.18925C11.6131 6.18925 11.8434 6.27986 12.015 6.45996L13.3177 7.83008C13.9543 8.48549 14.2614 9.24704 14.2614 10.0283C14.2614 10.8053 13.9597 11.5254 13.5062 12.1455C13.9094 12.346 14.2694 12.4258 14.5825 12.4258C15.0271 12.4258 15.4289 12.2672 15.7748 11.9922C16.4904 11.4229 16.9789 10.3387 16.9789 9.1875C16.9787 6.36405 14.9025 3.21094 10.5218 3.21094C6.86241 3.21118 3.70023 6.00766 3.45444 9.52734C3.44195 9.7063 3.43579 9.88399 3.43579 10.0602C3.43579 13.7609 6.15845 16.7888 10.2074 16.7891C11.8191 16.7891 13.4116 16.3859 14.5169 15.5303C14.6379 15.4366 14.7811 15.3913 14.9233 15.3913C15.2917 15.3913 15.5894 15.6889 15.5894 16.0556C15.5894 16.2543 15.5007 16.451 15.3314 16.582C13.9179 17.6762 12.0023 18.1191 10.2074 18.1191C5.37591 18.1188 2.1055 14.4487 2.1055 10.0574C2.1055 9.8513 2.11271 9.64358 2.1273 9.43457C2.42566 5.16205 6.22134 1.8811 10.5218 1.88086ZM7.8812 11.0664L8.83921 12.0742L8.87437 12.1104C9.28632 12.5364 9.7391 12.7114 10.193 12.7114C10.2434 12.7114 10.2937 12.7093 10.3441 12.7051C10.8694 12.6611 11.4527 12.3857 11.9955 11.8633C12.4856 11.3915 12.931 10.7341 12.931 10.0287C12.931 9.60548 12.7687 9.17155 12.3607 8.75293L12.3548 8.74707L11.3675 7.71094L7.8812 11.0664Z' fill='currentColor'/%3E%3C/svg%3E");
@@ -477,7 +495,7 @@
       inset-inline: 0;
       pointer-events: none;
     }
-    [data-sidebar-row-id] { padding: 0 0 1px !important; }
+    [data-sidebar-row-id] { padding-block: 0 1px !important; }
     [data-sidebar-section-id="pinned"] .agy-sidebar-row { align-items: center; }
     [data-sidebar-section-id="pinned"] .agy-sidebar-row .flex-col > span.text-muted-foreground {
       display: none;
@@ -485,7 +503,8 @@
     .agy-sidebar-row, [data-testid="project-header"] {
       box-sizing: border-box;
       min-height: 30px;
-      padding: 4.5px 8px !important;
+      padding-block: 4.5px !important;
+      padding-inline-end: 8px !important;
       border-radius: 10px !important;
       color: var(--agy-text) !important;
       font: var(--agy-sidebar-font) !important;
@@ -493,8 +512,6 @@
       box-shadow: none !important;
     }
     .agy-sidebar-row:not([data-selected="true"]), [data-testid="project-header"] { background-color: var(--agy-paper); }
-    /* The host marks nested conversations with this utility in the project view. */
-    .agy-sidebar-row[class~="pl-[30px]"] { padding-inline-start: 32px !important; }
     :is(.agy-sidebar-row, [data-testid="project-header"]):hover { background-color: var(--agy-hover); }
     .agy-sidebar-row[data-selected="true"], [data-testid="project-header"]:is([aria-current="page"], [aria-selected="true"], [data-selected="true"]) {
       background: var(--agy-selected) !important;
@@ -900,17 +917,13 @@
   @scope (html[data-agy-pure-sidebar] [data-testid="conversation-navigator"]) {
     :scope { left: 16px; width: 26px; }
     ol { opacity: 1; }
-    ol:not(.overscroll-contain) > li:has(> [data-turn-index]) { height: 10px !important; }
-    /* The native scroller tracks turns in 11px steps. Keep its scroll coordinates
-       intact and compress only the rendered rail when it overflows. */
-    :scope > div:has(> ol.overscroll-contain) { transform: scaleY(calc(10 / 11)); }
-    ol.overscroll-contain { --agy-tick-height: 2.2px; }
+    ol > li:has(> :is([data-turn-index], [data-group-key])) { height: var(--agy-turn-spacing) !important; }
     li { --agy-tick-width: 6px; }
     li:has(> [data-group-key]) { --agy-tick-width: 10px; }
     li > button { width: 26px; justify-content: flex-start; padding: 0; }
     li > button > span[aria-hidden] {
       width: 26px;
-      height: var(--agy-tick-height, 2px) !important;
+      height: 2px !important;
       border-radius: 2px / 1px;
       background: var(--agy-navigator-line, var(--agy-line));
       scale: none;
@@ -1131,6 +1144,8 @@
       --card: var(--agy-composer);
       --nux-composer-frame-radius: 24px;
       --agy-composer-border-width: 1px;
+      anchor-name: --agy-composer-frame;
+      anchor-scope: --agy-composer-frame;
       padding: 0 !important;
       border: var(--agy-composer-border-width) solid color-mix(in srgb, var(--foreground) 7%, var(--card)) !important;
       border-radius: var(--nux-composer-frame-radius) !important;
@@ -1139,6 +1154,22 @@
     }
     :scope:focus-within {
       border-color: color-mix(in srgb, var(--foreground) 10%, var(--card)) !important;
+    }
+    /* The snow renderer draws its ridge 5px above the overlay's top edge. */
+    [data-testid="holiday-snow-overlay"] > canvas {
+      translate: 0 calc(5px - var(--agy-composer-border-width));
+    }
+    /* Frost is mounted in the editor card. Follow the shared outline, including the picker. */
+    @supports (anchor-scope: --agy-composer-frame) and (inset: anchor(inside)) {
+      [data-testid="holiday-frost-overlay"] {
+        position: fixed;
+        position-anchor: --agy-composer-frame;
+        inset: calc(anchor(inside) + var(--agy-composer-border-width));
+      }
+      [data-testid="holiday-frost-overlay"] > canvas {
+        width: 100% !important;
+        height: 100% !important;
+      }
     }
     :scope > .surface-composer-card {
       background-color: var(--agy-composer) !important;

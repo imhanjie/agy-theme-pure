@@ -31,6 +31,14 @@ export function patchWorkbenchScript(source, initialPalette = 'classic', themes 
   // native isActive flag on its label, independent of its caption or expanded state.
   body = body.replace(/(className:"text-muted-foreground truncate min-w-0")\},([\w$]+\),dataTestId:"worked-for-collapsible",defaultExpanded:[\w$]+,isActive:([\w$]+)\b)/,
     '$1,"data-agy-live-summary":$3?"":void 0},$2');
+  // Keep the host's active-item scrolling and overflow arrows in step with the themed rows.
+  const railMetrics = /(for\(let [\w$]+ of [\w$]+\)[\w$]+=)([\w$]+\.kind==="dot"\?\d+:\d+)(?=,[^{};]{1,160};return\{contentHeight:[\w$]+,itemTop:[\w$]+,itemHeight:[\w$]+\})/g;
+  const metrics = uniqueMatch(body, railMetrics);
+  if (metrics) {
+    const spacing = 'parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--agy-turn-spacing"))';
+    body = body.slice(0, metrics.index) + `const agySpacing=${spacing};${metrics[1]}agySpacing||(${metrics[2]})` +
+      body.slice(metrics.index + metrics[0].length);
+  }
   if (darkPresetPatched) {
     const {mode, isDefault, values, apply} = renderer.groups;
     const defaultBackground = (appearance, name) =>
@@ -68,7 +76,7 @@ export async function themeWorkbenchResource(command, event, url, onWarning, ini
     const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes);
     if (!darkPresetPatched || !menuPatched) {
       const skipped = [!darkPresetPatched && '默认深色预设', !menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
-      onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2–2.36.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
+      onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2、2.36.0、2.38.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
     }
     if (body === script) return;
     const responseHeaders = event.responseHeaders.filter(({name}) => !/^(content-length|content-encoding|transfer-encoding|etag|content-md5|digest|cache-control)$/i.test(name));
