@@ -23,11 +23,16 @@ function mountSidebar(css, version, localize, installPrompts) {
     }};
     return version;
   }
+  const widthHost = nav.closest('.agy-inset-shell') || root;
+  let lastWidth;
   const observer = new ResizeObserver(([entry]) => {
     const width = entry.borderBoxSize[0]?.inlineSize ?? nav.offsetWidth;
-    root.style.setProperty('--agy-pure-width', width + 'px');
+    if (width === lastWidth) return;
+    lastWidth = width;
+    widthHost.style.setProperty('--agy-pure-width', width + 'px');
   });
   observer.observe(nav);
+  const wideViewport = matchMedia('(min-width: 760px)');
 
   // Animate only the title under the pointer (or keyboard focus). Its available
   // width changes when actions appear, the sidebar resizes, or a row is recycled.
@@ -98,10 +103,10 @@ function mountSidebar(css, version, localize, installPrompts) {
       return rows;
     }
     const before = children();
-    list.classList.add('agy-project-folding');
-    // Resolve the old transforms before React commits the new virtual positions.
+    // Resolve the old transforms before mutating classes or React committing new virtual positions.
     const anchor = headRow.getBoundingClientRect().bottom;
     const oldTops = before.map(row => row.getBoundingClientRect().top - anchor);
+    list.classList.add('agy-project-folding');
     clearTimeout(movingLists.get(list));
     movingLists.set(list, setTimeout(() => {
       list.classList.remove('agy-project-folding');
@@ -116,7 +121,9 @@ function mountSidebar(css, version, localize, installPrompts) {
       previousFold?.stop();
       const rows = opening ? children().filter(row => !before.includes(row)) : before.filter(row => !row.isConnected);
       if (!rows.length) return;
-      const top = opening ? headRow.getBoundingClientRect().bottom : anchor;
+      const headBottom = headRow.getBoundingClientRect().bottom;
+      const top = opening ? headBottom : anchor;
+      const listTop = opening ? 0 : list.getBoundingClientRect().top;
       const offsets = rows.map(row => opening ? row.getBoundingClientRect().top - top : oldTops[before.indexOf(row)]);
       let layer;
       if (!opening) {
@@ -124,18 +131,19 @@ function mountSidebar(css, version, localize, installPrompts) {
         layer.className = 'agy-project-fold-exit';
         layer.inert = true;
         layer.setAttribute('aria-hidden', 'true');
-        layer.style.top = (headRow.getBoundingClientRect().bottom - list.getBoundingClientRect().top) + 'px';
+        layer.style.top = (headBottom - listTop) + 'px';
+        const fragment = document.createDocumentFragment();
+        for (let index = 0; index < rows.length; index++) {
+          const copy = rows[index].cloneNode(true);
+          copy.removeAttribute('data-index');
+          copy.style.transform = 'none';
+          copy.style.top = offsets[index] + 'px';
+          fragment.append(copy);
+        }
+        layer.append(fragment);
         list.append(layer);
       }
-      const painted = rows.map((row, index) => {
-        if (opening) return row;
-        const copy = row.cloneNode(true);
-        copy.removeAttribute('data-index');
-        copy.style.transform = 'none';
-        copy.style.top = offsets[index] + 'px';
-        layer.append(copy);
-        return copy;
-      });
+      const painted = opening ? rows : Array.from(layer.children);
       const bottoms = painted.map((row, index) => offsets[index] + row.offsetHeight);
       const height = Math.max(...bottoms);
       const end = Number(opening);
@@ -255,9 +263,11 @@ function mountSidebar(css, version, localize, installPrompts) {
     const email = panel.querySelector('.agy-account-email');
     const settingsLabel = settings.querySelector('span');
     const themeSettingsLabel = themeSettings.querySelector('span');
-    let previousName, previousEmail, previousPhoto, previousLocale;
+    let previousUser, previousName, previousEmail, previousPhoto, previousLocale;
     function renderAccount() {
       const user = store.getState().userStatus;
+      if (user === previousUser && previousLocale === root.lang) return;
+      previousUser = user;
       const address = user?.email?.trim() || '';
       const label = user?.name?.trim() || address;
       const photo = user?.profilePictureUrl || '';
@@ -338,7 +348,18 @@ function mountSidebar(css, version, localize, installPrompts) {
     nav.append(button, panel);
 
     let groups = [], pending = false, generation = 0, lastRead = 0;
+    const quotaFormatters = new Map();
+    const getQuotaFormatter = (locale, key, options) => {
+      const cacheKey = locale + '|' + key;
+      let formatter = quotaFormatters.get(cacheKey);
+      if (!formatter) {
+        formatter = new Intl.DateTimeFormat(locale, options);
+        quotaFormatters.set(cacheKey, formatter);
+      }
+      return formatter;
+    };
     const account = () => store?.getState().userStatus?.email;
+    let previousUser = store?.getState().userStatus;
     let owner = account();
     function render() {
       const localized = root.lang.startsWith('zh') || root.lang === 'ja' || root.lang === 'ko';
@@ -388,12 +409,13 @@ function mountSidebar(css, version, localize, installPrompts) {
             if (fraction === 1) detail = t('quota.available');
             else if (Number.isFinite(ms) && ms > 0) {
               const weekly = bucket.window === 'weekly';
-              let time = new Intl.DateTimeFormat(root.lang || 'en', {
+              const locale = root.lang || 'en';
+              let time = getQuotaFormatter(locale, weekly && !localized ? 'wd-hm' : 'hm', {
                 weekday: weekly && !localized ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
               }).format(ms);
-              if (weekly && localized) time = new Intl.DateTimeFormat(root.lang, {weekday: 'short'}).format(ms) + ' ' + time;
+              if (weekly && localized) time = getQuotaFormatter(root.lang, 'wd', {weekday: 'short'}).format(ms) + ' ' + time;
               detail = t('quota.resetsAt', {time});
-              amount.title = new Date(ms).toLocaleString(root.lang || 'en');
+              amount.title = new Date(ms).toLocaleString(locale);
             }
             amount.textContent = detail ? remaining + ' · ' + detail : remaining;
             const bar = document.createElement('progress');
@@ -450,8 +472,12 @@ function mountSidebar(css, version, localize, installPrompts) {
     }
     const passiveRefresh = () => refresh();
     const unsubscribe = store?.subscribe(() => {
-      if (account() === owner) return;
-      owner = account();
+      const user = store.getState().userStatus;
+      if (user === previousUser) return;
+      previousUser = user;
+      const next = user?.email;
+      if (next === owner) return;
+      owner = next;
       generation++; pending = false; lastRead = 0; groups = [];
       refresh(); render();
     });
@@ -641,8 +667,48 @@ function mountSidebar(css, version, localize, installPrompts) {
   function installContextMeters() {
     const meters = new Map();
     const composerActivity = new Map();
+    const registries = new WeakMap();
     const modelSelector = '[data-testid="agent-input-box"] .agy-composer-footer [data-testid="model-selector-trigger"]';
+    function resolveRegistry(model) {
+      if (registries.has(model)) return registries.get(model);
+      for (let fiber = model[fiberKey]; fiber; fiber = fiber.return) {
+        const registry = fiber.memoizedProps?.value;
+        if (registry?.getAgentStates && registry.peek) {
+          registries.set(model, registry);
+          return registry;
+        }
+      }
+      return null;
+    }
+    function syncMeterFromAgent(model, meter, agent, id) {
+      const state = agent?.getState();
+      const usage = state?.conversationId === id ? state.contextWindowUsage : null;
+      const valid = Number.isSafeInteger(usage?.estimatedTokensUsed) && usage.estimatedTokensUsed >= 0 &&
+        Number.isSafeInteger(usage.maxContextTokens) && usage.maxContextTokens > 0;
+      if (!valid) return false;
+      meter.update(usage.estimatedTokensUsed, usage.maxContextTokens);
+      if (meter.card.panel.matches(':popover-open')) {
+        const trajectory = state?.conversationId === id ? state.trajectorySlice : null;
+        const steps = trajectory?.stepsInSlice;
+        const index = steps?.findLastIndex(step =>
+          step?.step?.case === 'plannerResponse' && step.step.value?.response && step.metadata?.completedAt) ?? -1;
+        const output = steps?.[index]?.metadata?.modelUsage?.responseOutputTokens;
+        const start = trajectory?.stepsSlice?.startIndex ?? 0;
+        const offset = start >= 0 ? start : Math.max(0, trajectory.totalStepsLength + start);
+        const tokens = Number(output);
+        meter.card.update(id, usage, model.textContent.replace(/\s+/g, ' ').trim(),
+          Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null, index >= 0 ? offset + index : null);
+      }
+      return true;
+    }
     function watchComposer(frame, agent, id) {
+      let glowLayer = frame.querySelector(':scope > .agy-composer-glow-layer');
+      if (!glowLayer) {
+        glowLayer = document.createElement('div');
+        glowLayer.className = 'agy-composer-glow-layer';
+        glowLayer.setAttribute('aria-hidden', 'true');
+        frame.append(glowLayer);
+      }
       const update = () => {
         const state = agent.getState();
         // Native CascadeRunStatus values: RUNNING = 2, BUSY = 4.
@@ -654,6 +720,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       return {agent, id, remove() {
         listener.dispose();
         frame.removeAttribute('data-agy-processing');
+        glowLayer.remove();
       }};
     }
     function createMeter(model) {
@@ -667,7 +734,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       button.setAttribute('aria-controls', tip.id);
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', 'false');
-      let closeTimer;
+      let closeTimer, boundAgent, boundId, agentListener, syncFrame = 0;
       const cancelClose = () => clearTimeout(closeTimer);
       const scheduleClose = () => {
         cancelClose();
@@ -679,7 +746,8 @@ function mountSidebar(css, version, localize, installPrompts) {
         cancelClose();
         if (tip.matches(':popover-open')) return;
         tip.showPopover({source:button});
-        refresh();
+        if (boundAgent && boundId) syncMeterFromAgent(model, meter, boundAgent, boundId);
+        else refresh();
       }
       button.addEventListener('pointerenter', show);
       button.addEventListener('pointerleave', scheduleClose);
@@ -695,8 +763,27 @@ function mountSidebar(css, version, localize, installPrompts) {
       tip.addEventListener('toggle', () => button.setAttribute('aria-expanded', String(tip.matches(':popover-open'))));
       (model.closest('.no-focus-agent-input') || model).before(button);
       let last;
-      return {
+      const meter = {
         card,
+        bind(agent, id) {
+          if (boundAgent === agent && boundId === id) return;
+          agentListener?.dispose();
+          cancelAnimationFrame(syncFrame);
+          syncFrame = 0;
+          boundAgent = agent;
+          boundId = id;
+          if (agent?.onDidChange) {
+            agentListener = agent.onDidChange(() => {
+              if (document.hidden || syncFrame) return;
+              syncFrame = requestAnimationFrame(() => {
+                syncFrame = 0;
+                if (model.isConnected && boundAgent === agent && boundId === id) {
+                  syncMeterFromAgent(model, meter, agent, id);
+                }
+              });
+            });
+          }
+        },
         update(used, total) {
           const key = [root.lang, used, total].join('/');
           if (last === key) return;
@@ -708,27 +795,30 @@ function mountSidebar(css, version, localize, installPrompts) {
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';
         },
-        remove() { cancelClose(); button.remove(); card.remove(); }
+        remove() {
+          cancelClose();
+          cancelAnimationFrame(syncFrame);
+          agentListener?.dispose();
+          button.remove();
+          card.remove();
+        }
       };
+      return meter;
     }
 
     function refresh() {
+      if (document.hidden) return;
       const visible = new Set();
       const frames = new Set();
-      if (!document.hidden) for (const model of document.querySelectorAll(modelSelector)) {
+      const glowEnabled = root.hasAttribute('data-agy-composer-glow');
+      const usageEnabled = root.dataset.agyContextUsage !== 'off';
+      for (const model of document.querySelectorAll(modelSelector)) {
         const id = model.closest('[data-cascade-id]')?.dataset.cascadeId;
         if (!id) continue;
         // Read the same already-mounted agent state that the conversation receives as it streams.
-        let agent;
-        for (let fiber = model[fiberKey]; fiber; fiber = fiber.return) {
-          const registry = fiber.memoizedProps?.value;
-          if (registry?.getAgentStates && registry.peek) {
-            agent = registry.peek(id);
-            break;
-          }
-        }
-        const frame = model.closest('.surface-composer');
-        if (frame && agent?.onDidChange && root.hasAttribute('data-agy-composer-glow')) {
+        const agent = resolveRegistry(model)?.peek(id);
+        const frame = glowEnabled ? model.closest('.surface-composer') : null;
+        if (frame && agent?.onDidChange) {
           frames.add(frame);
           const previous = composerActivity.get(frame);
           if (previous?.agent !== agent || previous.id !== id) {
@@ -736,27 +826,17 @@ function mountSidebar(css, version, localize, installPrompts) {
             composerActivity.set(frame, watchComposer(frame, agent, id));
           }
         }
-        const state = agent?.getState();
+        if (!usageEnabled || !agent) continue;
+        const state = agent.getState();
         const usage = state?.conversationId === id ? state.contextWindowUsage : null;
         const valid = Number.isSafeInteger(usage?.estimatedTokensUsed) && usage.estimatedTokensUsed >= 0 &&
           Number.isSafeInteger(usage.maxContextTokens) && usage.maxContextTokens > 0;
-        if (!valid || root.dataset.agyContextUsage === 'off') continue;
+        if (!valid) continue;
         visible.add(model);
         if (!meters.has(model)) meters.set(model, createMeter(model));
         const meter = meters.get(model);
-        meter.update(usage.estimatedTokensUsed, usage.maxContextTokens);
-        if (meter.card.panel.matches(':popover-open')) {
-          const trajectory = state?.conversationId === id ? state.trajectorySlice : null;
-          const steps = trajectory?.stepsInSlice;
-          const index = steps?.findLastIndex(step =>
-            step?.step?.case === 'plannerResponse' && step.step.value?.response && step.metadata?.completedAt) ?? -1;
-          const output = steps?.[index]?.metadata?.modelUsage?.responseOutputTokens;
-          const start = trajectory?.stepsSlice?.startIndex ?? 0;
-          const offset = start >= 0 ? start : Math.max(0, trajectory.totalStepsLength + start);
-          const tokens = Number(output);
-          meter.card.update(id, usage, model.innerText.trim(),
-            Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null, index >= 0 ? offset + index : null);
-        }
+        meter.bind(agent, id);
+        syncMeterFromAgent(model, meter, agent, id);
       }
       for (const [frame, watcher] of composerActivity) if (!frames.has(frame)) {
         watcher.remove();
@@ -768,10 +848,11 @@ function mountSidebar(css, version, localize, installPrompts) {
       }
     }
     refresh();
-    const timer = setInterval(refresh, 1000);
+    const timer = setInterval(refresh, 2000);
     const preferenceObserver = new MutationObserver(refresh);
     preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-composer-glow']});
     document.addEventListener('visibilitychange', refresh);
+    window.navigation?.addEventListener('currententrychange', refresh);
     return {
       usageRequest() {
         for (const {card} of meters.values()) {
@@ -787,6 +868,7 @@ function mountSidebar(css, version, localize, installPrompts) {
         clearInterval(timer);
         preferenceObserver.disconnect();
         document.removeEventListener('visibilitychange', refresh);
+        window.navigation?.removeEventListener('currententrychange', refresh);
         for (const meter of meters.values()) meter.remove();
         for (const watcher of composerActivity.values()) watcher.remove();
       }
@@ -798,6 +880,7 @@ function mountSidebar(css, version, localize, installPrompts) {
   const projectStyle = document.createElement('style');
   projectStyle.id = 'agy-pure-project-selection';
   document.head.append(projectStyle);
+  let lastProject;
   function syncLocation() {
     const url = new URL(location.href);
     if (isChatLocation(url)) {
@@ -808,41 +891,75 @@ function mountSidebar(css, version, localize, installPrompts) {
       home.removeAttribute('aria-current');
     }
     const project = url.searchParams.get('project');
-    projectStyle.textContent = project ? `@media (min-width: 760px) {
-      ${navSelector}:not(:has(.agy-sidebar-row[data-selected="true"]))
-      [data-sidebar-section-drop-id="${CSS.escape(project)}"] [data-testid="project-header"] {
-        background-color: var(--agy-selected) !important;
-        color: var(--agy-ink) !important;
-      }
-    }` : '';
+    if (project !== lastProject) {
+      lastProject = project;
+      projectStyle.textContent = project ? `@media (min-width: 760px) {
+        ${navSelector}:not(:has(.agy-sidebar-row[data-selected="true"]))
+        [data-sidebar-section-drop-id="${CSS.escape(project)}"] [data-testid="project-header"] {
+          background-color: var(--agy-selected) !important;
+          color: var(--agy-ink) !important;
+        }
+      }` : '';
+    }
   }
   syncLocation();
   window.navigation?.addEventListener('currententrychange', syncLocation);
   const railSelector = '[data-testid="conversation-navigator"]';
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let cachedRails = [];
+  let audioSyncCounter = 0;
+  function refreshRails() {
+    const next = [];
+    for (const rail of document.querySelectorAll(railSelector)) {
+      const existing = cachedRails.find(entry => entry.rail === rail);
+      const ticks = Array.from(rail.querySelectorAll('li > button > span[aria-hidden]'));
+      if (existing && existing.ticks.length === ticks.length && existing.ticks.every((t, i) => t === ticks[i])) {
+        next.push(existing);
+      } else {
+        next.push({rail, ticks, levels: new Array(ticks.length).fill(-1)});
+      }
+    }
+    cachedRails = next;
+    return cachedRails;
+  }
   function wantsAudio() {
-    return root.hasAttribute('data-agy-audio-visualizer') && !document.hidden && !reducedMotion.matches &&
-      Array.from(document.querySelectorAll(railSelector)).some(rail => rail.getClientRects().length && rail.querySelector('li > button'));
+    if (!root.hasAttribute('data-agy-audio-visualizer') || document.hidden || reducedMotion.matches) return false;
+    return refreshRails().some(({rail, ticks}) => ticks.length > 0 && rail.getClientRects().length > 0);
   }
   function audioFrame(bands) {
-    for (const rail of document.querySelectorAll(railSelector)) {
-      const ticks = rail.querySelectorAll('li > button > span[aria-hidden]');
-      ticks.forEach((tick, index) => {
-        if (!bands) {
+    if (!bands) {
+      for (const rail of document.querySelectorAll(railSelector)) {
+        for (const tick of rail.querySelectorAll('li > button > span[aria-hidden]')) {
           tick.style.removeProperty('--agy-audio-level');
-          return;
         }
+      }
+      cachedRails = [];
+      audioSyncCounter = 0;
+      return;
+    }
+    if (!cachedRails.length || ++audioSyncCounter >= 20 ||
+        cachedRails.some(({rail, ticks}) => !rail.isConnected || (ticks.length && !ticks[0].isConnected))) {
+      audioSyncCounter = 0;
+      refreshRails();
+    }
+    for (const {ticks, levels} of cachedRails) {
+      const count = ticks.length;
+      if (!count) continue;
+      for (let index = 0; index < count; index++) {
         // Each tick represents its own interval of the low-to-high spectrum.
-        const start = Math.floor(index * bands.length / ticks.length);
-        const end = Math.ceil((index + 1) * bands.length / ticks.length);
+        const start = Math.floor(index * bands.length / count);
+        const end = Math.ceil((index + 1) * bands.length / count);
         let level = 0;
         for (let band = start; band < end; band++) level = Math.max(level, bands[band]);
-        tick.style.setProperty('--agy-audio-level', String(level / 100));
-      });
+        if (levels[index] === level) continue;
+        levels[index] = level;
+        ticks[index].style.setProperty('--agy-audio-level', String(level / 100));
+      }
     }
   }
   globalThis.__agyPureSidebar = {
     nav, version, wantsAudio, audioFrame, usageRequest: usageUI.usageRequest, setCacheUsage: usageUI.receive,
+    get turnSpacing() { return wideViewport.matches ? 10 : 0; },
     remove() {
       observer.disconnect();
       for (const event of titleEvents) nav.removeEventListener(event, queueTitle);
@@ -866,6 +983,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       removePrompts();
       style.remove();
       root.removeAttribute('data-agy-pure-sidebar');
+      widthHost.style.removeProperty('--agy-pure-width');
       root.style.removeProperty('--agy-pure-width');
       delete globalThis.__agyPureSidebar;
     }

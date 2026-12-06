@@ -56,22 +56,47 @@ function installPrompts(t) {
     el.dataset.promptText = label;
     translate(el);
   }
+  let positionFrame = 0;
+  let viewportBound = false;
   function position() {
+    positionFrame = 0;
     if (!active || !panel.matches(':popover-open')) return;
     const rect = active.bulb.getBoundingClientRect();
-    const above = rect.top - 12, below = innerHeight - rect.bottom - 12;
+    const panelWidth = panel.offsetWidth;
+    const vh = innerHeight, vw = innerWidth;
+    const above = rect.top - 12, below = vh - rect.bottom - 12;
     const up = above >= 230 || above >= below;
     panel.style.maxHeight = Math.max(0, up ? above : below) + 'px';
-    panel.style.left = Math.max(6, Math.min(rect.left, innerWidth - panel.offsetWidth - 6)) + 'px';
+    panel.style.left = Math.max(6, Math.min(rect.left, vw - panelWidth - 6)) + 'px';
     panel.style.top = up ? 'auto' : rect.bottom + 6 + 'px';
-    panel.style.bottom = up ? innerHeight - rect.top + 6 + 'px' : 'auto';
+    panel.style.bottom = up ? vh - rect.top + 6 + 'px' : 'auto';
   }
-  function rememberCaret() {
-    const selection = window.getSelection();
-    if (!selection.rangeCount) return;
-    const range = selection.getRangeAt(0);
-    const node = range.commonAncestorContainer;
-    const editor = (node.nodeType === 1 ? node : node.parentElement)?.closest(editorSelector);
+  function schedulePosition() {
+    if (!positionFrame && active) positionFrame = requestAnimationFrame(position);
+  }
+  function bindViewport() {
+    if (viewportBound) return;
+    viewportBound = true;
+    window.addEventListener('resize', schedulePosition);
+    window.addEventListener('scroll', schedulePosition, {capture: true, passive: true});
+  }
+  function unbindViewport() {
+    if (!viewportBound) return;
+    viewportBound = false;
+    cancelAnimationFrame(positionFrame);
+    positionFrame = 0;
+    window.removeEventListener('resize', schedulePosition);
+    window.removeEventListener('scroll', schedulePosition, true);
+  }
+  function rememberCaret(targetEditor) {
+    let editor = targetEditor;
+    if (!editor) {
+      const selection = window.getSelection();
+      if (!selection.rangeCount) return;
+      const range = selection.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      editor = (node.nodeType === 1 ? node : node.parentElement)?.closest(editorSelector);
+    }
     const state = editor?.__lexicalEditor?.getEditorState();
     if (!state || !editor.closest(boxSelector)) return;
     state.read(() => {
@@ -81,6 +106,10 @@ function installPrompts(t) {
       carets.set(editor, {key: end.key, offset: end.offset});
     });
   }
+  const onFocusOut = event => {
+    const target = event.target;
+    if (target?.nodeType === 1 && target.matches(editorSelector)) rememberCaret(target);
+  };
   function insert(text) {
     const {editor, caret, bulb} = active;
     const lexical = editor.__lexicalEditor;
@@ -241,6 +270,7 @@ function installPrompts(t) {
   }
   panel.addEventListener('beforetoggle', e => {
     if (e.newState === 'closed') {
+      unbindViewport();
       panel.querySelector('.agy-prompt-tooltip:popover-open')?.hidePopover();
       active?.bulb.setAttribute('aria-expanded', 'false');
       active = null;
@@ -266,6 +296,7 @@ function installPrompts(t) {
       if (items && (!panel.querySelector('.agy-prompt-list') || panel.querySelector('[data-prompt-text="error"]'))) list();
       panel.showPopover({source: bulb});
       position();
+      bindViewport();
       if (items) focusList();
       else refreshItems();
     }, 'bulb');
@@ -282,6 +313,7 @@ function installPrompts(t) {
     return bulb;
   }
   function refresh() {
+    if (document.hidden) return;
     for (const [mode, bulb] of buttons) if (!mode.isConnected || !bulb.isConnected) {
       if (active?.bulb === bulb) close();
       bulb.remove();
@@ -289,28 +321,28 @@ function installPrompts(t) {
     }
     for (const mode of document.querySelectorAll(modeSelector)) if (!buttons.has(mode)) buttons.set(mode, attach(mode));
   }
+  const onNavigate = () => { close(); refresh(); };
   refresh();
-  const timer = setInterval(refresh, 700);
+  const timer = setInterval(refresh, 1500);
   const language = new MutationObserver(localize);
   language.observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
   window.addEventListener('agy-prompt-result', onResult);
   window.addEventListener('focus', refreshItems);
+  document.addEventListener('visibilitychange', refresh);
   refreshItems();
-  document.addEventListener('selectionchange', rememberCaret);
-  window.addEventListener('resize', position);
-  window.addEventListener('scroll', position, true);
-  window.navigation?.addEventListener('currententrychange', close);
+  document.addEventListener('focusout', onFocusOut, true);
+  window.navigation?.addEventListener('currententrychange', onNavigate);
   return () => {
     close();
+    unbindViewport();
     clearTimeout(timeout);
     clearInterval(timer);
     language.disconnect();
     window.removeEventListener('agy-prompt-result', onResult);
     window.removeEventListener('focus', refreshItems);
-    document.removeEventListener('selectionchange', rememberCaret);
-    window.removeEventListener('resize', position);
-    window.removeEventListener('scroll', position, true);
-    window.navigation?.removeEventListener('currententrychange', close);
+    document.removeEventListener('visibilitychange', refresh);
+    document.removeEventListener('focusout', onFocusOut, true);
+    window.navigation?.removeEventListener('currententrychange', onNavigate);
     for (const bulb of buttons.values()) bulb.remove();
     panel.remove();
   };

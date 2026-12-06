@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Load the workbench theme and its local display-language preference.
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import {portFile, launchAntigravity, listenPipe, ensurePlatformAndNode, samePath, windows} from './platform.mjs';
 import {serveWindowsAgent, spawnWindowsAgent} from './windows-agent.mjs';
 import { join } from 'node:path';
@@ -119,6 +119,7 @@ async function renderer(page) {
   let next = 0;
   let mainContext;
   let frameId;
+  const loadedLocales = new Set();
   function close() { socket.close(); }
   socket.addEventListener('close', () => {
     for (const reject of pending.values()) reject(Error('窗口已关闭'));
@@ -137,8 +138,10 @@ async function renderer(page) {
         event.context.auxData.frameId === frameId && event.context.origin === new URL(page.url).origin)
       mainContext = event.context.id;
     if (msg.method === 'Runtime.executionContextsCleared' ||
-        (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext))
+        (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext)) {
       mainContext = undefined;
+      loadedLocales.clear();
+    }
     if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
         event.name === '__agyPurePrompts' && preference.enabled) {
       void respondToPrompts(event);
@@ -146,7 +149,12 @@ async function renderer(page) {
     if (msg.method === 'Runtime.bindingCalled' && event.executionContextId === mainContext &&
         event.name === '__agyPureSaveLanguage' && event.payload.length < 512) {
       try {
-        remember(JSON.parse(event.payload)).catch(error => report('插件偏好暂未写入：' + error.message));
+        const parsed = JSON.parse(event.payload);
+        const normalized = normalizePreference(parsed, palettes);
+        remember(parsed).catch(error => report('插件偏好暂未写入：' + error.message));
+        if (normalized && normalized.locale !== 'en' && !loadedLocales.has(normalized.locale) && cachedAssets?.catalogJson?.[normalized.locale]) {
+          void ensureCatalog(normalized.locale, cachedAssets).catch(() => {});
+        }
       } catch { /* ignore non-preference payloads */ }
     }
     if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
@@ -229,7 +237,16 @@ async function renderer(page) {
     } catch { /* the card or its window may have closed during the read */ }
     finally { readingUsage = false; }
   }
-  return { socket, close, evaluate, sendAudio, refreshUsage, audioWanted: false,
+  async function ensureCatalog(locale, assets) {
+    if (!locale || locale === 'en' || loadedLocales.has(locale) || !assets?.catalogJson?.[locale]) return;
+    await evaluate(`if (globalThis.__agyPureLanguage && !globalThis.__agyPureLanguage.hasCatalog?.(${JSON.stringify(locale)})) globalThis.__agyPureLanguage.loadCatalog?.(${JSON.stringify(locale)}, ${assets.catalogJson[locale]})`);
+    loadedLocales.add(locale);
+  }
+  return { socket, close, evaluate, sendAudio, refreshUsage, ensureCatalog,
+    markCatalog(locale) { if (locale && locale !== 'en') loadedLocales.add(locale); },
+    dropCatalog(locale) { loadedLocales.delete(locale); },
+    resetCatalogs(locale) { loadedLocales.clear(); if (locale && locale !== 'en') loadedLocales.add(locale); },
+    audioWanted: false,
     async reloadIfThemeChanged(enabled) {
       if (themeEnabledAtLoad === enabled) return false;
       // Layout patches in the host module survive removal of our stylesheet.
@@ -311,6 +328,9 @@ function remember(value) {
 }
 
 let cachedAssets;
+let cachedStamp;
+const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'prompts.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
+const assetUrls = assetNames.map(file => new URL(file, import.meta.url));
 function paletteStyles(themes) {
   function rule(selector, colors) {
     const declarations = Object.entries(colors).map(([name, value]) =>
@@ -328,9 +348,14 @@ function paletteStyles(themes) {
 const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
-  const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'prompts.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
+  let stamp;
+  if (watchFiles) {
+    const stats = await Promise.all(assetUrls.map(url => stat(url)));
+    stamp = stats.map(info => info.mtimeMs + ':' + info.size).join('|');
+    if (cachedAssets && stamp === cachedStamp) return cachedAssets;
+  }
   const [stylesheet, sidebar, language, settings, prompts, manifest, paletteSource, ...translations] = await Promise.all(
-    assetNames.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+    assetUrls.map(url => readFile(url, 'utf8')));
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
@@ -339,14 +364,25 @@ async function readAssets() {
     .update(paletteSource).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
   for (const translation of translations) hash.update(translation);
   const version = hash.digest('hex');
+  cachedStamp = stamp;
   if (cachedAssets?.version === version) return cachedAssets;
   const catalogs = Object.fromEntries(locales.map((locale, i) => [locale, JSON.parse(translations[i])]));
-  cachedAssets = {css, sidebar, language, settings, prompts, catalogSource: JSON.stringify(catalogs), version, pluginVersion, options};
+  const catalogJson = Object.fromEntries(locales.map(locale => [locale, JSON.stringify(catalogs[locale])]));
+  const enPluginJson = JSON.stringify({plugin: catalogs.en.plugin});
+  cachedAssets = {css, sidebar, language, settings, prompts, catalogJson, enPluginJson, version, pluginVersion, options};
   return cachedAssets;
 }
 
-function bundle(assets) {
-  const { css, sidebar, language, settings, prompts, catalogSource, version, pluginVersion, options } = assets;
+function initialCatalogSource(assets, locale) {
+  if (locale && locale !== 'en' && assets.catalogJson[locale]) {
+    return `{"en":${assets.enPluginJson},${JSON.stringify(locale)}:${assets.catalogJson[locale]}}`;
+  }
+  return `{"en":${assets.catalogJson.en}}`;
+}
+
+function bundle(assets, locale = preference.locale) {
+  const { css, sidebar, language, settings, prompts, version, pluginVersion, options } = assets;
+  const catalogSource = initialCatalogSource(assets, locale);
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
     const catalogs = ${catalogSource};
@@ -356,7 +392,7 @@ function bundle(assets) {
     ${language}
     const mountTheme = ${preference.enabled ? `() => (${sidebar})(${JSON.stringify(css)}, version, localize, (${prompts}))` : 'null'};
     mountWorkbench(${JSON.stringify(preference)}, version, (${normalizePreference}), ${JSON.stringify(options)}, ${JSON.stringify(pluginVersion)},
-      localize, themeEnabled => createWorkbenchText(catalogs, localize, formatMessage, themeEnabled), mountTheme);
+      localize, themeEnabled => createWorkbenchText(catalogs, localize, formatMessage, themeEnabled), mountTheme, catalogs);
     return version;})()`;
   return source;
 }
@@ -428,16 +464,27 @@ try {
         const state = await session.evaluate(`(()=>{
           const lang = globalThis.__agyPureLanguage, theme = globalThis.__agyPureSidebar;
           return {version: lang?.version, preference: lang?.preference, updateRevision: lang?.updateRevision,
+            hasCatalog: lang?.hasCatalog?.(lang?.preference?.locale),
             wantsAudio: theme?.wantsAudio?.(), usageRequest: theme?.usageRequest?.(),
             sidebarReady: lang?.preference.enabled === false || theme?.nav?.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
         })()`);
         await remember(state.preference);
         if (await session.reloadIfThemeChanged(preference.enabled)) continue;
         if (state.version !== assets.version || !state.sidebarReady) {
-          if (!await session.evaluate(bundle(assets))) continue;
-        } else if (state.preference?.time < preference.time || (state.preference?.time === preference.time &&
-          ['enabled', 'locale', 'palette', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]))) {
-          await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
+          if (!await session.evaluate(bundle(assets, preference.locale))) continue;
+          session.resetCatalogs(preference.locale);
+        } else {
+          if (state.hasCatalog) session.markCatalog(state.preference?.locale);
+          else if (state.preference?.locale) session.dropCatalog(state.preference.locale);
+          const needsSync = state.preference?.time < preference.time || (state.preference?.time === preference.time &&
+            ['enabled', 'locale', 'palette', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
+          const targetLocale = preference.locale;
+          if (targetLocale !== 'en' && (!state.hasCatalog || (needsSync && state.preference?.locale !== targetLocale))) {
+            await session.ensureCatalog(targetLocale, assets);
+          }
+          if (needsSync) {
+            await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
+          }
         }
         if (state.updateRevision !== updateState.revision || state.version !== assets.version || !state.sidebarReady) {
           await session.evaluate(`globalThis.__agyPureLanguage?.setUpdateState(${JSON.stringify(updateState)})`);

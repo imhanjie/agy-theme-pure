@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import palettes from './palettes.json' with {type: 'json'};
 
 // Keep the menu's action map and recursive serializer intact. Its minified
@@ -39,7 +40,7 @@ export function patchWorkbenchScript(source, initialPalette = 'classic', themes 
   const railMetrics = /(for\(let [\w$]+ of [\w$]+\)[\w$]+=)([\w$]+\.kind==="dot"\?\d+:\d+)(?=,[^{};]{1,160};return\{contentHeight:[\w$]+,itemTop:[\w$]+,itemHeight:[\w$]+\})/g;
   const metrics = uniqueMatch(body, railMetrics);
   if (metrics) {
-    const spacing = 'parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--agy-turn-spacing"))';
+    const spacing = '(globalThis.__agyPureSidebar?.turnSpacing??parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--agy-turn-spacing")))';
     body = body.slice(0, metrics.index) + `const agySpacing=${spacing};${metrics[1]}agySpacing||(${metrics[2]})` +
       body.slice(metrics.index + metrics[0].length);
   }
@@ -70,6 +71,8 @@ export function themeWorkbenchScript(source) {
   return patchWorkbenchScript(source).body;
 }
 
+const patchedCache = new Map();
+
 export async function themeWorkbenchResource(command, event, url, onWarning, initialPalette, themes, themeEnabled = true) {
   const id = {requestId: event.requestId};
   let supplied = false;
@@ -77,16 +80,36 @@ export async function themeWorkbenchResource(command, event, url, onWarning, ini
     if (event.request.url !== url || event.request.method !== 'GET' || event.responseStatusCode !== 200) return;
     const result = await command('Fetch.getResponseBody', id);
     const script = result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body;
-    const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes, themeEnabled);
-    const missingPreset = themeEnabled && !darkPresetPatched;
-    if (missingPreset || !menuPatched) {
-      const skipped = [missingPreset && '默认深色预设', !menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
+    const scriptHash = createHash('sha256').update(script).digest('hex');
+    let cacheKey;
+    if (themeEnabled) {
+      const activeThemes = themes ?? palettes;
+      const paletteCanvas = (activeThemes[initialPalette] ?? activeThemes.classic)?.colors?.canvas?.join(',') ?? '';
+      cacheKey = scriptHash + '|true|' + initialPalette + '|' + paletteCanvas;
+    } else {
+      cacheKey = scriptHash + '|false';
+    }
+    let cached = patchedCache.get(cacheKey);
+    if (!cached) {
+      const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes, themeEnabled);
+      cached = {
+        unchanged: body === script,
+        bodyBase64: body === script ? null : Buffer.from(body).toString('base64'),
+        darkPresetPatched,
+        menuPatched
+      };
+      patchedCache.set(cacheKey, cached);
+      if (patchedCache.size > 4) patchedCache.delete(patchedCache.keys().next().value);
+    }
+    const missingPreset = themeEnabled && !cached.darkPresetPatched;
+    if (missingPreset || !cached.menuPatched) {
+      const skipped = [missingPreset && '默认深色预设', !cached.menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
       onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2、2.36.0、2.38.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
     }
-    if (body === script) return;
+    if (cached.unchanged) return;
     const responseHeaders = event.responseHeaders.filter(({name}) => !/^(content-length|content-encoding|transfer-encoding|etag|content-md5|digest|cache-control)$/i.test(name));
     responseHeaders.push({name:'Cache-Control', value:'no-store'});
-    await command('Fetch.fulfillRequest', {...id, responseCode:200, responseHeaders, body:Buffer.from(body).toString('base64')});
+    await command('Fetch.fulfillRequest', {...id, responseCode:200, responseHeaders, body:cached.bodyBase64});
     supplied = true;
   } finally {
     if (!supplied) await command('Fetch.continueRequest', id);

@@ -5,11 +5,22 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const normalize = text => text.trim().toLowerCase().replace(/…/g, '...').replace(/’/g, "'").replace(/\s+/g, ' ');
   let current;
   let dictionary;
-  const t = (source, values) => formatMessage(Object.hasOwn(dictionary.phrases, source) ? dictionary.phrases[source] : source, values);
+  const hostKeys = catalogs.en?.host ?? Object.values(catalogs).find(c => c?.host)?.host;
+  const t = (source, values) => formatMessage(dictionary && Object.hasOwn(dictionary.phrases, source) ? dictionary.phrases[source] : source, values);
   const lookup = section => {
-    const index = new Map(Object.keys(catalogs.en.host[section]).map(source => [normalize(source), source]));
-    return {has: key => index.has(key), get: key => dictionary[section][index.get(key)]};
+    const index = new Map(Object.keys(hostKeys[section]).map(source => [normalize(source), source]));
+    return {has: key => index.has(key), get: key => dictionary?.[section][index.get(key)]};
   };
+  const dateFormatters = new Map();
+  function formatDate(locale, key, options, value) {
+    const cacheKey = (locale || 'en') + '|' + key;
+    let formatter = dateFormatters.get(cacheKey);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale || 'en', options);
+      dateFormatters.set(cacheKey, formatter);
+    }
+    return formatter.format(value);
+  }
   const common = lookup('ui');
   const pickerDescription = '[data-mention-menu] [data-testid=menu-option-description]';
   const queuedMessages = lookup('queuedMessages');
@@ -25,12 +36,14 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const archiveText = lookup('archiveNotification');
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
-    '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
+    '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '.agy-composer-glow-layer', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *, ${forkToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', '[data-testid=terminal-surface]',
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
     '[data-testid=ssh-connect-host-option] span.truncate', '[data-testid=ssh-config-file-name][tabindex]'
   ].join(',');
+  const fastExcluded = '.monaco-editor,.cm-editor,.xterm,.agy-composer-glow-layer,[data-testid=sidecar-logs-content],[data-testid=terminal-surface],[data-testid=transcript-line-text],[data-testid=user-message-content],[data-agy-plugin-settings]';
+  const toastMarkdown = archiveToast + ',' + forkToast;
   const dynamic = [
     '.agy-sidebar-row', '[data-testid=project-header]', '[data-testid=breadcrumb-segment]', '[data-main-content-header] nav a',
     '[data-testid=user-message-bubble]', '[data-testid=agent-response]', '[data-testid=conversation-navigator]',
@@ -94,7 +107,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     cancelAnimationFrame(labelFrame);
     labelFrame = 0;
     const replaced = new Map();
-    const updatedRows = new Set([...pendingLabels].map(label => label.parentElement));
+    const updatedRows = new Set();
+    for (const label of pendingLabels) updatedRows.add(label.parentElement);
     for (const [row, state] of toolRows) {
       // A new caption can replace the old span inside the same native button.
       if (row.isConnected && (updatedRows.has(row) || state.label.matches(toolLabel) && state.label.isConnected)) continue;
@@ -103,6 +117,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       state.stop?.();
       toolRows.delete(row);
     }
+    const candidates = [];
     for (const label of pendingLabels) {
       if (!label.isConnected || !label.matches(toolLabel)) continue;
       const row = label.parentElement;
@@ -116,9 +131,21 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       const state = {label, text, parent: row.parentElement};
       toolRows.set(row, state);
       if (!animate || !text || text === last?.text || reducedMotion.matches) continue;
-      const toWidth = label.getBoundingClientRect().width;
-      if (!toWidth) continue;
-
+      candidates.push({label, row, last, fromWidth, state});
+    }
+    pendingLabels.clear();
+    if (!candidates.length) return;
+    // Batch layout reads before writing styles and starting animations to avoid layout thrashing.
+    const measured = [];
+    for (const item of candidates) {
+      const labelRect = item.label.getBoundingClientRect();
+      if (!labelRect.width) continue;
+      const left = item.last?.text ? labelRect.left - item.row.getBoundingClientRect().left : 0;
+      measured.push({...item, toWidth: labelRect.width, left});
+    }
+    const maskImage = 'linear-gradient(to right, #0005 50%, transparent 51.5%), ' +
+      'linear-gradient(to right, black 50%, transparent 60.5%)';
+    for (const {label, row, last, fromWidth, state, toWidth, left} of measured) {
       // Let flex layout carry the elapsed time and chevron together as the caption changes size.
       let resize;
       if (fromWidth > 0 && label.nextElementSibling && Math.abs(toWidth - fromWidth) >= 1) {
@@ -128,8 +155,6 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       // In the recording, each glyph first appears faint, then a softer trailing edge fills it in.
       // Both gradients turn transparent halfway across a double-width image, plus their feather.
       // Use the final caption width so resizing the timer's flex sibling cannot speed up the sweep.
-      const maskImage = 'linear-gradient(to right, #0005 50%, transparent 51.5%), ' +
-        'linear-gradient(to right, black 50%, transparent 60.5%)';
       const revealFrame = (leadingEdge, trailingEdge) => ({
         maskImage, maskSize: (2 * toWidth) + 'px 100%', maskRepeat: 'no-repeat',
         maskPosition: [leadingEdge, trailingEdge].map(edge => (edge - 1) * toWidth + 'px center').join(', ')
@@ -138,7 +163,6 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
         {duration: 560, easing: 'linear'});
       let fade;
       if (last?.text) {
-        const left = label.getBoundingClientRect().left - row.getBoundingClientRect().left;
         row.style.setProperty('--agy-tool-label-left', left + 'px');
         row.dataset.agyPreviousToolLabel = last.text;
         fade = row.animate([{opacity: 1}, {opacity: 0}], {
@@ -153,9 +177,12 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (fade) fade.onfinish = clearFade;
       state.stop = () => { resize?.cancel(); reveal.cancel(); clearFade(); };
     }
-    pendingLabels.clear();
   }
-  const approvalPanel = '[data-testid=inline-permission-card],.no-focus-agent-input:has([data-testid=permission-title])';
+  function inApprovalPanel(el) {
+    if (el.closest('[data-testid=inline-permission-card]')) return true;
+    const box = el.closest('.no-focus-agent-input');
+    return Boolean(box && box.querySelector('[data-testid=permission-title]'));
+  }
   const rawData = '[data-testid=permission-trigger-command] .font-mono,[data-testid=permission-app-header],[data-testid=permission-download-details] dd,[data-testid=subagent-permission-source] .truncate';
   // Keep dynamic entries (e.g. user-named projects in a submenu) verbatim.
   const menuActions = new Set((
@@ -259,8 +286,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     const isHint = hint || (attr && ['title','aria-label','aria-description','data-tooltip-content','data-tooltip'].includes(attr));
     if (el.closest('[data-testid=permission-trigger-command]'))
       return !attr && word === 'command:' ? approvals.get(word) : null;
+    let approval;
+    const isApproval = () => approval ??= inApprovalPanel(el);
     const option = el.closest('[data-testid^="inline-permission-scope-"],[data-testid=ask-question-option-text],[data-testid=ask-question-option-hover-card]');
-    if (option && (el.closest(approvalPanel) || option.dataset.testid === 'ask-question-option-hover-card')) {
+    if (option && (option.dataset.testid === 'ask-question-option-hover-card' || isApproval())) {
       if (el.closest('strong')) return null;
       if (!attr) return approvalChoice(node, source) ?? null;
     }
@@ -268,7 +297,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       return approvals.get(word) ?? approvalTitle(source) ?? null;
     if (!attr && el.closest('[data-testid=permission-download-details] dt,[data-testid=inline-permission-badge],[data-testid=plugin-grant-card] .text-xs'))
       return approvals.get(word);
-    if (el.closest(approvalPanel)) {
+    if (isApproval()) {
       if (el.matches('p') || el.closest('[data-testid=inline-permission-error]')) return null;
       if (approvals.has(word)) return approvals.get(word);
       if (word === 'confirm the command is safe to run outside of the sandbox with full network and disk access.')
@@ -319,7 +348,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
         }
       }
     }
-    if (hint || el.closest(toolSummary + ',[role=status]')) {
+    const inToolSummary = el.closest(toolSummary);
+    if (hint || inToolSummary || el.closest('[role=status]')) {
       const pending = /^Waiting for approval to (run \(unsandboxed\)|grant administrator access for|download from|read|write|run|use|access)(?:: ([\s\S]+))?$/.exec(source);
       if (pending) {
         const verbs = {read:t('read'),write:t('write'),run:t('run'),use:t('use'),access:t('access'),'run (unsandboxed)':t('run (unsandboxed)'),'download from':t('download from'),'grant administrator access for':t('grant administrator access for')};
@@ -335,7 +365,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (word === 'worked') return t('Worked');
       if (word === 'working' || word === 'working...') return t(word === 'working' ? 'Working' : 'Working...');
     }
-    if (el.closest(toolSummary)) {
+    if (inToolSummary) {
       if (el.closest('[data-testid=tool-group-elapsed]'))
         return /^\d+h \d+m \d+s$|^\d+m \d+s$|^\d+s$/.test(source) ? durationText(source) : undefined;
       return summaryText(source);
@@ -354,13 +384,13 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   }
 
   const credentials = lookup('credentials');
-  const credentialTemplates = Object.keys(catalogs.en.host.credentials).filter(key => key.includes('{')).map(key => {
+  const credentialTemplates = Object.keys(hostKeys.credentials).filter(key => key.includes('{')).map(key => {
     const parts = key.split(/\{(\w+)\}/);
     const pattern = parts.map((part, i) => i % 2 ? '(?<'+part+'>.+?)' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
     return [key, new RegExp('^' + pattern + '$', 's')];
   });
   const credentialFields = '[data-testid="environment-env-vars-section"],[data-testid="environment-network-secrets-section"],[data-testid^="credential-"],[data-testid="credentials-error-banner"]';
-  const credentialDialog = ':is([data-modal-shell],[role=dialog]):has([data-testid="credential-modal"],[data-testid="delete-credential-modal"],[data-testid="mcp-config-modal"])';
+  const credentialModalInner = '[data-testid="credential-modal"],[data-testid="delete-credential-modal"],[data-testid="mcp-config-modal"]';
 
   function credentialText(source, word) {
     const fixed = credentials.get(word);
@@ -382,8 +412,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     // The host formats wall-clock times in English after applying the schedule's time zone.
     // Formatting the components in UTC keeps the selected hour unchanged on this device.
     const time = value => value.replace(/\b(\d{1,2})(?::(\d{2}))? (AM|PM)\b/g, (_, h, m, period) =>
-      new Intl.DateTimeFormat(current, {hour:'numeric', minute:'2-digit', timeZone:'UTC'})
-        .format(Date.UTC(2000, 0, 1, +h % 12 + (period === 'PM' ? 12 : 0), +(m || 0))));
+      formatDate(current, 'hm-utc', {hour:'numeric', minute:'2-digit', timeZone:'UTC'},
+        Date.UTC(2000, 0, 1, +h % 12 + (period === 'PM' ? 12 : 0), +(m || 0))));
     const day = value => {
       if (/^(?:today|tomorrow|weekdays|weekends)$/i.test(value)) {
         const key = value.toLowerCase();
@@ -424,10 +454,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     return formatted !== source ? formatted : undefined;
   }
 
-  function translation(el, value, attr, node) {
+  function translation(el, value, attr, node, checkedExcluded = false) {
     const source = value.trim();
     if (attr && el.matches(markdownControl)) return hints.get(normalize(source)) ?? common.get(normalize(source));
-    if (el.closest(excluded) || (el.closest('textarea,[contenteditable=true]') && !attr)) return;
+    if (!checkedExcluded && (el.closest(excluded) || (!attr && el.closest('textarea,[contenteditable=true]')))) return;
     const word = normalize(source);
     if (!attr && el.matches('[data-testid=fork-target-option]')) return menuWords.get(word);
     if (el.closest('[data-agy-fork-source]')) {
@@ -465,7 +495,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       const label = /^(Allowed in |Revoke: |Revoke all: )(.+)$/.exec(source);
       if (label && (attr === 'aria-label' || el.matches('span.text-muted-foreground,span.text-sm'))) return t(label[1] + '{name}', {name:label[2]});
     }
-    if (/^(Revoke all: |All \d+ will be revoked)/.test(source) && el.closest('[data-modal-shell],[role=dialog]')?.querySelector('[data-testid=plugin-permission-revoke-all-modal]')) {
+    const modal = el.closest('[data-modal-shell],[role=dialog]');
+    if (/^(Revoke all: |All \d+ will be revoked)/.test(source) && modal?.querySelector('[data-testid=plugin-permission-revoke-all-modal]')) {
       const title = /^Revoke all: (.+)$/.exec(source);
       if (title) return t('Revoke all: {name}', {name:title[1]});
       const count = /^All (\d+) will be revoked\. The plugin will ask before doing this again\.$/.exec(source);
@@ -474,7 +505,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     // Credential names, hosts, plugin field labels and editable values belong to the user.
     if (!attr && el.closest('[data-testid^="credential-row-"]') && !el.closest('button,[data-testid=credential-auth-pill],[data-testid=credential-plugin-pill]') && (word !== 'global' || el.matches('span.font-medium.text-foreground'))) return;
     if (!attr && el.closest('[data-testid=credential-host-chips],[data-testid=delete-credential-modal] strong,[data-testid=mcp-config-variable]')) return;
-    if (el.closest(credentialFields) || el.closest(credentialDialog) ||
+    if (el.closest(credentialFields) || (modal && modal.querySelector(credentialModalInner)) ||
         (source.startsWith('Configure global network secrets') && el.closest(settingPage))) {
       if (el.closest('[data-testid=delete-credential-modal]') && source === 'Are you sure you want to delete') return t(source);
       return credentialText(source, word);
@@ -494,7 +525,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (button && /^[MTWFS]$/.test(source)) {
         const weekday = original.get(button)?.get('aria-label')?.source ?? button.getAttribute('aria-label');
         const index = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].indexOf(weekday);
-        if (index >= 0) return new Intl.DateTimeFormat(current, {weekday:'narrow',timeZone:'UTC'}).format(Date.UTC(2000, 0, 2 + index));
+        if (index >= 0) return formatDate(current, 'wd-narrow-utc', {weekday:'narrow',timeZone:'UTC'}, Date.UTC(2000, 0, 2 + index));
       }
     }
     if (el.closest('[data-testid^="schedule-custom-unit"]') && ['week','month'].includes(word)) return t(word);
@@ -513,7 +544,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (parts.length === 2) return (scheduleText(parts[0]) ?? parts[0]) + ' · ' + (common.get(normalize(parts[1])) ?? parts[1]);
     }
     if (!attr && el.closest(archiveToast) && archiveText.has(word)) return archiveText.get(word);
-    if (el.closest('.mt-4 > .flex-col.gap-3:has(> .flex-col > .rounded-full > [title])')) {
+    const breakdownBox = el.closest('.mt-4 > .flex-col.gap-3');
+    if (breakdownBox && breakdownBox.querySelector(':scope > .flex-col > .rounded-full > [title]')) {
       // Expanded rows contain user-defined rule, skill, server and tool names.
       if (el.closest('span.truncate')) return;
       if (!attr && el.closest('button')) {
@@ -562,10 +594,12 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (el.closest('[data-testid=mention-menu-searching-row]')) return word === 'searching...' ? t('Searching...') : undefined;
       if (word === 'to exit' && el.closest('[data-testid=mention-menu-footer]')) return t('to exit');
     }
-    if (!attr && el.closest('[role=menu]') &&
-        el.closest('.select-none.flex-col:has(> div > [role=status][aria-live=polite])')) {
-      const quota = quotaText(el, node, source, word);
-      if (quota !== undefined) return quota;
+    if (!attr && el.closest('[role=menu]')) {
+      const quotaBox = el.closest('.select-none.flex-col');
+      if (quotaBox && quotaBox.querySelector(':scope > div > [role=status][aria-live=polite]')) {
+        const quota = quotaText(el, node, source, word);
+        if (quota !== undefined) return quota;
+      }
     }
     if (el.closest('[data-testid=queued-messages-card]')) {
       if (el.closest('[data-queued-msg-id]')) {
@@ -846,9 +880,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     }
   }
 
-  function field(node, attr = '', recheck = false) {
+  function field(node, attr = '', recheck = false, checkedExcluded = false) {
     const el = attr ? node : node.parentElement;
     if (!el) return;
+    if (!attr && (el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
     let value = attr ? node.getAttribute(attr) : node.data;
     if (value == null) return;
     const entry = original.get(node)?.get(attr);
@@ -866,9 +901,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (source === 'See less' || source === 'Show Less') sidebarLabel = localize(current, 'sidebar.showLess');
     }
     if (current === 'en' && sidebarLabel === undefined) return;
+    if (!dictionary && sidebarLabel === undefined) return;
     const fragment = sidebarLabel ?? (attr ? undefined : projectDeletionRow(node, el) ?? deleteDialogText(node, el));
     if (fragment === undefined && !value.trim()) return;
-    const result = fragment ?? translation(el, value, attr, node);
+    const result = fragment ?? translation(el, value, attr, node, checkedExcluded);
     if (result === undefined) return;
     const translated = fragment !== undefined || el.closest('[data-testid=sidecar-list-empty]') ? result : value.replace(/\S(?:[\s\S]*\S)?/, () => result);
     if (translated === value) return;
@@ -907,7 +943,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     else el.removeAttribute('data-agy-command-description');
   }
 
-  function element(el) {
+  function element(el, checkedExcluded = false) {
     if (el.matches(toolLabel)) queueLabel(el);
     if (el.matches(pickerDescription)) localizePickerDescription(el);
     const label = el.getAttribute('aria-label');
@@ -915,7 +951,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       el.setAttribute('data-agy-fork-source', '');
     if ((label === 'Go Back' || label === 'Go Forward') && !el.hasAttribute('data-agy-history'))
       el.dataset.agyHistory = label === 'Go Back' ? 'back' : 'forward';
-    for (const attr of attributes) if (el.hasAttribute(attr)) field(el, attr);
+    for (const attr of attributes) if (el.hasAttribute(attr)) field(el, attr, false, checkedExcluded);
   }
 
   function visit(root) {
@@ -924,24 +960,29 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     // Fields on editable controls may have a placeholder; skip only their descendants.
     if (root.closest(excluded)) {
       if (root.matches(markdownControl)) element(root);
-      else if (root.closest('.prose,.markdown-body')) root.querySelectorAll(markdownControl).forEach(element);
+      else if (root.closest('.prose,.markdown-body')) root.querySelectorAll(markdownControl).forEach(btn => element(btn));
       return;
     }
-    element(root);
+    element(root, true);
     if (root.matches('textarea,[contenteditable=true]')) return;
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
-        if (node.nodeType === 1 && node.matches(excluded)) {
-          if (node.matches('.prose,.markdown-body')) node.querySelectorAll(markdownControl).forEach(element);
-          return NodeFilter.FILTER_REJECT;
+        if (node.nodeType === 1) {
+          if (node.matches(excluded)) {
+            if (node.matches('.prose,.markdown-body')) node.querySelectorAll(markdownControl).forEach(btn => element(btn));
+            return NodeFilter.FILTER_REJECT;
+          }
+          if (node.matches('textarea,[contenteditable=true]')) {
+            element(node, true);
+            return NodeFilter.FILTER_REJECT;
+          }
         }
-        if (node.parentElement?.isContentEditable) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
     while (walk.nextNode()) {
-      if (walk.currentNode.nodeType === 3) field(walk.currentNode);
-      else element(walk.currentNode);
+      if (walk.currentNode.nodeType === 3) field(walk.currentNode, '', false, true);
+      else element(walk.currentNode, true);
     }
   }
 
@@ -951,7 +992,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     [data-agy-command-description] > span { display: none; }
     [data-agy-command-description]::before { content: attr(data-agy-command-description); }`;
   function setLocale(locale) {
-    if (locale === current) return;
+    if (locale && locale !== 'en' && !catalogs[locale]?.host) return;
+    if (locale === current && (!locale || locale === 'en' || dictionary === catalogs[locale]?.host)) return;
     current = locale;
     dictionary = catalogs[locale]?.host;
     if (locale) {
@@ -968,16 +1010,40 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const observer = new MutationObserver(records => {
     const added = new Set();
     for (const record of records) {
-      if ((record.target.nodeType === 1 ? record.target : record.target.parentElement)?.closest('[data-agy-plugin-settings]')) continue;
-      if (record.type === 'attributes') { element(record.target); continue; }
       const targetElement = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-      const label = targetElement?.closest(toolLabel);
+      if (!targetElement || targetElement.closest(fastExcluded)) continue;
+      if (record.type === 'attributes') {
+        const attr = record.attributeName;
+        if (!attr) continue;
+        if (attr === 'aria-label') {
+          const label = targetElement.getAttribute('aria-label');
+          if ((label === 'Go Back' || label === 'Go Forward') && !targetElement.hasAttribute('data-agy-history'))
+            targetElement.dataset.agyHistory = label === 'Go Back' ? 'back' : 'forward';
+        } else if (attr === 'title' && targetElement.title === 'Open side-by-side view' &&
+            targetElement.closest('[data-testid=conversation-view]') && targetElement.querySelector('button[title]')) {
+          targetElement.setAttribute('data-agy-fork-source', '');
+        }
+        if (targetElement.hasAttribute(attr)) field(targetElement, attr);
+        continue;
+      }
+      const prose = targetElement.closest('.prose,.markdown-body');
+      if (prose && !prose.closest(toastMarkdown)) {
+        if (record.type === 'childList') {
+          for (const n of record.addedNodes) {
+            if (n.nodeType !== 1 || !n.isConnected) continue;
+            if (n.matches(markdownControl)) element(n);
+            else if (n.firstElementChild) n.querySelectorAll(markdownControl).forEach(btn => element(btn));
+          }
+        }
+        continue;
+      }
+      const label = targetElement.closest(toolLabel);
       if (label) queueLabel(label);
-      const optionDescription = targetElement?.closest(pickerDescription);
+      const optionDescription = targetElement.closest(pickerDescription);
       if (optionDescription) { localizePickerDescription(optionDescription); continue; }
       if (record.type === 'characterData') { field(record.target); continue; }
       // React can reuse the label when a real project is also named "No Project".
-      if (targetElement?.matches('[data-testid=project-selector-trigger]')) {
+      if (targetElement.matches('[data-testid=project-selector-trigger]')) {
         field(targetElement, 'aria-label', true);
         const label = targetElement.querySelector(':scope > span.truncate')?.firstChild;
         if (label?.nodeType === Node.TEXT_NODE) field(label, '', true);
@@ -988,11 +1054,23 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       }
     }
     for (const node of added) if (!added.has(node.parentNode)) visit(node);
-    if (!labelFrame && [...toolRows.values()].some(state => !state.label.isConnected)) refreshLabels(false);
+    if (!labelFrame && toolRows.size) {
+      for (const state of toolRows.values()) {
+        if (!state.label.isConnected) { refreshLabels(false); break; }
+      }
+    }
   });
   observer.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:attributes});
   return {
     setLocale, menuLabel,
+    addCatalog(locale, catalog) {
+      catalogs[locale] = catalog;
+      if (current === locale) {
+        dictionary = catalog?.host;
+        visit(document.body);
+        refreshLabels(false);
+      }
+    },
     remove() {
       observer.disconnect();
       labelSizes.disconnect();

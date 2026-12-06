@@ -273,7 +273,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
 }
 
 // Keep settings and shared preferences available even when the workbench is otherwise untouched.
-function mountWorkbench(preference, version, normalizePreference, palettes, pluginVersion, localize, createText, mountTheme) {
+function mountWorkbench(preference, version, normalizePreference, palettes, pluginVersion, localize, createText, mountTheme, catalogs) {
   const previous = window.__agyPureLanguage;
   if (previous?.version === version) {
     previous.sync(preference);
@@ -336,20 +336,48 @@ function mountWorkbench(preference, version, normalizePreference, palettes, plug
   window.addEventListener('storage', onStorage);
   sync(pref);
   settings.mount();
-  const selector = '[data-testid=settings-sidebar], [data-testid=settings-nav-item-Appearance]';
+  const ignoredRoots = '[data-agy-plugin-settings],.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,[data-testid="autoscroll-viewport"],[data-testid="sidecar-logs-content"],[data-testid="terminal-surface"]';
+  let mountFrame = 0;
+  function scheduleMount() {
+    if (mountFrame) return;
+    mountFrame = requestAnimationFrame(() => {
+      mountFrame = 0;
+      if (settings.detached() || document.querySelector('[data-testid="settings-sidebar"]')) settings.mount();
+    });
+  }
   const observer = new MutationObserver(records => {
-    if (settings.detached() || records.some(({target, addedNodes}) =>
-      !target.closest('[data-agy-plugin-settings]') && (target.closest('[data-testid=settings-sidebar]') ||
-        Array.from(addedNodes).some(n => n.nodeType === 1 && (n.matches(selector) || n.querySelector(selector)))))) settings.mount();
+    if (settings.detached()) { scheduleMount(); return; }
+    for (const record of records) {
+      if (!record.addedNodes.length && !record.removedNodes.length) continue;
+      const target = record.target;
+      if (target.nodeType === 1 && target.closest(ignoredRoots)) continue;
+      scheduleMount();
+      return;
+    }
   });
   observer.observe(document.body, {subtree:true, childList:true});
   window.__agyPureLanguage = {
     version, sync, get preference() { return pref; },
     get paletteCanvas() { return pref.enabled ? palettes[pref.palette].canvas : undefined; },
+    hasCatalog: locale => !catalogs || locale === 'en' || Boolean(catalogs[locale]?.host),
+    loadCatalog(locale, catalog) {
+      if (!catalogs || !catalog) return;
+      catalogs[locale] = catalog;
+      text?.addCatalog?.(locale, catalog);
+      if (pref.locale === locale) {
+        if (locale !== 'en') {
+          textUsesTheme = pref.enabled;
+          text ??= createText(pref.enabled);
+          text.setLocale(locale);
+        }
+        settings.update();
+      }
+    },
     menuLabel: (id, label) => text?.menuLabel(id, label) ?? label,
     openThemeSettings: settings.open, setUpdateState: settings.setUpdateState, setAudioStatus: settings.setAudioStatus,
     get updateRevision() { return settings.revision; },
     remove() {
+      cancelAnimationFrame(mountFrame);
       observer.disconnect();
       window.removeEventListener('storage', onStorage);
       text?.remove();
