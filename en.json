@@ -258,6 +258,7 @@
       "Canceling": "Canceling",
       "Show details": "Show details",
       "Hide details": "Hide details",
+      "Hide snow": "Hide snow",
       "Details": "Details",
       "Learn more": "Learn more",
       "Learn more.": "Learn more.",
@@ -1374,7 +1375,10 @@
       "Copy File Name": "Copy File Name",
       "Copy Relative Path": "Copy Relative Path",
       "Maximize Width": "Maximize Width",
-      "Minimize Width": "Minimize Width"
+      "Minimize Width": "Minimize Width",
+      "Fork in Current Folder": "Fork in Current Folder",
+      "Fork in New Git Worktree": "Fork in New Git Worktree",
+      "Hide Seasonal Touches": "Hide Seasonal Touches"
     },
     "hints": {
       "Create a project on this computer or remotely.": "Create a project on this computer or remotely.",
@@ -1460,7 +1464,10 @@
       "Table options": "Table options",
       "Media actions": "Media actions",
       "Open image preview": "Open image preview",
-      "Open video preview": "Open video preview"
+      "Open video preview": "Open video preview",
+      "Creating Fork...": "Creating Fork...",
+      "Close split view and go to forked conversation": "Close split view and go to forked conversation",
+      "Creates a git worktree of this repository, with a working copy of its own.": "Creates a git worktree of this repository, with a working copy of its own."
     },
     "phrases": {
       "{count}h": "{count}h",
@@ -1643,7 +1650,9 @@
       "Allowed in {name}": "Allowed in {name}",
       "Revoke: {name}": "Revoke: {name}",
       "Revoke all: {name}": "Revoke all: {name}",
-      "All {count} will be revoked. The plugin will ask before doing this again.": "All {count} will be revoked. The plugin will ask before doing this again."
+      "All {count} will be revoked. The plugin will ask before doing this again.": "All {count} will be revoked. The plugin will ask before doing this again.",
+      "Open {name}": "Open {name}",
+      "Forked from {name}": "Forked from {name}"
     },
     "approvalActions": {
       "read access to this path": "read access to this path",
@@ -1757,6 +1766,22 @@
       "Enter value": "Enter value",
       "Please fill in all required fields: {fields}": "Please fill in all required fields: {fields}",
       "Failed to save configuration: {error}": "Failed to save configuration: {error}"
+    },
+    "fork": {
+      "Forked from": "Forked from",
+      "Open side-by-side view": "Open side-by-side view",
+      "Conversation Forked": "Conversation Forked",
+      "Fork Environment Notice": "Fork Environment Notice",
+      "Branched from conversation": "Branched from conversation",
+      ".": ".",
+      "Artifacts were copied into this conversation's artifact directory:": "Artifacts were copied into this conversation's artifact directory:",
+      "Creating the forked conversation...": "Creating the forked conversation...",
+      "Creating worktree for the forked conversation...": "Creating worktree for the forked conversation...",
+      "Creating git worktree for the forked conversation...": "Creating git worktree for the forked conversation...",
+      "Creating workspace for the forked conversation...": "Creating workspace for the forked conversation...",
+      "Fork warning": "Fork warning",
+      "Failed to fork conversation": "Failed to fork conversation",
+      "The server returned no conversation to fork into.": "The server returned no conversation to fork into."
     }
   },
   "plugin": {

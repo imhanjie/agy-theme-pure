@@ -82,6 +82,24 @@
   button[data-tooltip-id^="down-"] > svg { rotate: 180deg; }
 }
 
+/* The reply action and source banner share the same branch glyph. The disabled
+   action displays the host's progress spinner while a fork is being created. */
+[data-testid="cascade-system-message-toolbar"] button[data-tooltip-id^="fork-"]:not(:disabled) > svg,
+[data-agy-fork-source] > :has(> button) > svg:first-child {
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 13.5V2.5m-2.4 2.4 2.4-2.4 2.4 2.4M10.3 13c0-3.2-2.3-5.5-5.5-5.5H3.2m2.3-2.3L3.2 7.5l2.3 2.3'/%3E%3C/svg%3E") center / contain no-repeat;
+  > * { visibility: hidden; }
+}
+
+[data-agy-fork-source] > :has(> button) {
+  justify-content: center;
+  > button > svg:last-child {
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 2.2H3.4c-.9 0-1.5.6-1.5 1.5v4.9c0 .9.6 1.5 1.5 1.5h4.9c.9 0 1.5-.6 1.5-1.5V7M6.1 5.9l3.8-3.8M7.1 2.1h2.8v2.8'/%3E%3C/svg%3E") center / contain no-repeat;
+    > * { visibility: hidden; }
+  }
+}
+
 :root[data-agy-font-smoothing="off"] { --agy-font-smoothing: auto; }
 
 :root[data-agy-pure-sidebar] :is(.agy-shell, .settings-modal-container) {
@@ -814,6 +832,24 @@
     }
     [data-main-content-header] + [data-main-content-body] [data-testid="conversation-view"] [data-testid="autoscroll-viewport"] > :first-child {
       padding-top: var(--agy-titlebar-height);
+    }
+    /* A fork's source is a fixed row above its scroller. Reserve the titlebar
+       in that pane so both the source link and the first message stay visible. */
+    [data-main-content-header] + [data-main-content-body] [data-testid="conversation-view"] :has(> [data-agy-fork-source]) {
+      display: flex;
+      flex-direction: column;
+      padding-top: var(--agy-titlebar-height);
+      > [data-agy-fork-source] {
+        flex: none;
+        border-bottom: var(--agy-sidebar-hairline) solid var(--agy-line);
+        background-color: var(--agy-canvas);
+        &:hover { background-color: var(--agy-hover); }
+      }
+      [data-testid="autoscroll-viewport"] {
+        scroll-padding-top: 0;
+        mask-image: none !important;
+        > :first-child { padding-top: 0; }
+      }
     }
     :scope:not(:has(> [data-testid="sidebar-split"] > [data-split-sash] [data-testid="sidebar-sash"])) > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"]),
     :scope > .absolute.right-0:has([data-testid="toggle-aux-sidebar"]) {

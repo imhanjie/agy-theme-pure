@@ -21,6 +21,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
   const pickerDescription = '[data-mention-menu] [data-testid=menu-option-description]';
   const queuedMessages = lookup('queuedMessages');
   const overview = lookup('overview');
+  const fork = lookup('fork');
   const review = lookup('review');
   const feedbackConfirmation = lookup('feedbackConfirmation');
   const settings = lookup('settings');
@@ -34,11 +35,12 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
 
   const settingPage = '.settings-modal-container';
   const archiveToast = '[data-testid="toast-notification"][data-notification-tag^="archive-conversation-"]';
+  const forkToast = '[data-testid="toast-notification"][data-notification-tag^="conversation-fork-"]';
   const archiveText = lookup('archiveNotification');
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
     '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
-    `:is(.prose,.markdown-body):not(${archiveToast} *)`,
+    `:is(.prose,.markdown-body):not(${archiveToast} *, ${forkToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', '[data-testid=terminal-surface]',
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
     '[data-testid=ssh-connect-host-option] span.truncate', '[data-testid=ssh-config-file-name][tabindex]'
@@ -304,6 +306,9 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     }
     if (isHint) {
       if (hint && el.matches('kbd')) return null;
+      if (!attr && hint?.hasAttribute('data-hover-card-popup') && source.startsWith('Forked from ') &&
+          el.matches('span.truncate') && el.previousElementSibling?.querySelector('svg path[d^="M530-140V-290.77"]'))
+        return t('Forked from {name}', {name:source.slice('Forked from '.length)});
       // The clock and the project name use the same metadata row markup.
       if (!attr && source.startsWith('Updated ') && hint?.hasAttribute('data-hover-card-popup') &&
           el.matches('span.truncate') && el.previousElementSibling?.querySelector('svg path[d^="M618.92-298.92"]')) {
@@ -437,6 +442,28 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     if (attr && el.matches(markdownControl)) return hints.get(normalize(source)) ?? common.get(normalize(source));
     if (el.closest(excluded) || (el.closest('textarea,[contenteditable=true]') && !attr)) return;
     const word = normalize(source);
+    if (!attr && el.matches('[data-testid=fork-target-option]')) return menuWords.get(word);
+    if (el.closest('[data-agy-fork-source]')) {
+      const link = el.closest('button');
+      if (link) {
+        if (attr === 'title' && el === link && source.startsWith('Open '))
+          return t('Open {name}', {name:source.slice(5)});
+        return;
+      }
+      return fork.get(word);
+    }
+    if (!attr && el.closest(forkToast)) return fork.get(word);
+    if (fork.has(word)) {
+      const row = el.closest('[data-testid=system-message-row]');
+      if (row) {
+        const heading = row.querySelector('button[aria-expanded] [title]');
+        const title = original.get(heading)?.get('title')?.source ?? heading?.title;
+        if (title === 'Conversation Forked' || title === 'Fork Environment Notice') {
+          if (el === heading || (!attr && el.matches('p') && (source !== '.' || node.previousSibling?.nodeName === 'CODE')))
+            return fork.get(word);
+        }
+      }
+    }
     // A select popup can be portalled outside the settings dialog. Its trigger owns the listbox.
     if (settings.has(word) && el.closest('[role=option]')) {
       const list = el.closest('[role=listbox]');
@@ -897,6 +924,8 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
     if (el.matches(toolLabel)) queueLabel(el);
     if (el.matches(pickerDescription)) localizePickerDescription(el);
     const label = el.getAttribute('aria-label');
+    if (el.title === 'Open side-by-side view' && el.closest('[data-testid=conversation-view]') && el.querySelector('button[title]'))
+      el.setAttribute('data-agy-fork-source', '');
     if ((label === 'Go Back' || label === 'Go Forward') && !el.hasAttribute('data-agy-history'))
       el.dataset.agyHistory = label === 'Go Back' ? 'back' : 'forward';
     for (const attr of attributes) if (el.hasAttribute(attr)) field(el, attr);
@@ -1014,6 +1043,7 @@ function mountLanguage(catalogs, preference, version, normalizePreference, creat
       delete document.documentElement.dataset.agyContextUsage;
       delete document.documentElement.dataset.agyGeminiQuota;
       for (const el of document.querySelectorAll('[data-agy-history]')) el.removeAttribute('data-agy-history');
+      for (const el of document.querySelectorAll('[data-agy-fork-source]')) el.removeAttribute('data-agy-fork-source');
       if (originalLang == null) document.documentElement.removeAttribute('lang'); else document.documentElement.lang = originalLang;
       delete window.__agyPureLanguage;
     }

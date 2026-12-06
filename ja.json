@@ -258,6 +258,7 @@
       "Canceling": "キャンセル中",
       "Show details": "詳細を表示",
       "Hide details": "詳細を閉じる",
+      "Hide snow": "雪を非表示にする",
       "Details": "詳細",
       "Learn more": "詳しく見る",
       "Learn more.": "詳しく見る。",
@@ -1374,7 +1375,10 @@
       "Copy File Name": "ファイル名をコピーする",
       "Copy Relative Path": "相対パスのコピー",
       "Maximize Width": "幅を最大化",
-      "Minimize Width": "幅の最小化"
+      "Minimize Width": "幅の最小化",
+      "Fork in Current Folder": "現在のフォルダーで会話を分岐",
+      "Fork in New Git Worktree": "新しい Git ワークツリーで会話を分岐",
+      "Hide Seasonal Touches": "季節の装飾を非表示にする"
     },
     "hints": {
       "Create a project on this computer or remotely.": "このコンピューターまたはリモートでプロジェクトを作成します。",
@@ -1460,7 +1464,10 @@
       "Table options": "テーブルオプション",
       "Media actions": "メディアアクション",
       "Open image preview": "画像プレビューを開く",
-      "Open video preview": "ビデオプレビューを開く"
+      "Open video preview": "ビデオプレビューを開く",
+      "Creating Fork...": "会話を分岐中…",
+      "Close split view and go to forked conversation": "分割表示を閉じて分岐先の会話に移動",
+      "Creates a git worktree of this repository, with a working copy of its own.": "このリポジトリに独立した作業コピーを持つ Git ワークツリーを作成します。"
     },
     "phrases": {
       "{count}h": "{count} 時間",
@@ -1643,7 +1650,9 @@
       "Allowed in {name}": "「{name}」で許可済み",
       "Revoke: {name}": "許可を取り消す：{name}",
       "Revoke all: {name}": "すべての許可を取り消す：{name}",
-      "All {count} will be revoked. The plugin will ask before doing this again.": "{count} 件の許可をすべて取り消します。次回はプラグインが実行前に確認します。"
+      "All {count} will be revoked. The plugin will ask before doing this again.": "{count} 件の許可をすべて取り消します。次回はプラグインが実行前に確認します。",
+      "Open {name}": "「{name}」を開く",
+      "Forked from {name}": "分岐元：{name}"
     },
     "approvalActions": {
       "read access to this path": "このパスの読み取り",
@@ -1757,6 +1766,22 @@
       "Enter value": "値を入力",
       "Please fill in all required fields: {fields}": "必須項目をすべて入力してください：{fields}",
       "Failed to save configuration: {error}": "設定を保存できませんでした：{error}"
+    },
+    "fork": {
+      "Forked from": "分岐元",
+      "Open side-by-side view": "会話を並べて表示",
+      "Conversation Forked": "会話を分岐しました",
+      "Fork Environment Notice": "分岐環境のお知らせ",
+      "Branched from conversation": "分岐元の会話：",
+      ".": "。",
+      "Artifacts were copied into this conversation's artifact directory:": "成果物をこの会話の成果物ディレクトリにコピーしました：",
+      "Creating the forked conversation...": "会話を分岐中…",
+      "Creating worktree for the forked conversation...": "分岐先の会話用にワークツリーを作成中…",
+      "Creating git worktree for the forked conversation...": "分岐先の会話用に Git ワークツリーを作成中…",
+      "Creating workspace for the forked conversation...": "分岐先の会話用にワークスペースを作成中…",
+      "Fork warning": "会話の分岐に関する警告",
+      "Failed to fork conversation": "会話を分岐できませんでした",
+      "The server returned no conversation to fork into.": "サーバーから分岐先の会話が返されませんでした。"
     }
   },
   "plugin": {

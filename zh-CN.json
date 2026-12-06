@@ -258,6 +258,7 @@
       "Canceling": "正在取消",
       "Show details": "显示详情",
       "Hide details": "收起详情",
+      "Hide snow": "隐藏飘雪",
       "Details": "详情",
       "Learn more": "了解详情",
       "Learn more.": "了解详情。",
@@ -1374,7 +1375,10 @@
       "Copy File Name": "复制文件名",
       "Copy Relative Path": "复制相对路径",
       "Maximize Width": "将表格展开至整行",
-      "Minimize Width": "恢复正文宽度"
+      "Minimize Width": "恢复正文宽度",
+      "Fork in Current Folder": "在当前文件夹中创建分支会话",
+      "Fork in New Git Worktree": "在新 Git 工作树中创建分支会话",
+      "Hide Seasonal Touches": "隐藏节日装饰"
     },
     "hints": {
       "Create a project on this computer or remotely.": "在本机或远程主机上创建项目。",
@@ -1460,7 +1464,10 @@
       "Table options": "表格选项",
       "Media actions": "媒体操作",
       "Open image preview": "打开图片预览",
-      "Open video preview": "打开视频预览"
+      "Open video preview": "打开视频预览",
+      "Creating Fork...": "正在创建会话分支…",
+      "Close split view and go to forked conversation": "关闭并排视图并转到分支会话",
+      "Creates a git worktree of this repository, with a working copy of its own.": "为此仓库创建独立的 Git 工作树和工作副本。"
     },
     "phrases": {
       "{count}h": "{count} 小时",
@@ -1643,7 +1650,9 @@
       "Allowed in {name}": "已在「{name}」中允许",
       "Revoke: {name}": "撤销授权：{name}",
       "Revoke all: {name}": "撤销全部授权：{name}",
-      "All {count} will be revoked. The plugin will ask before doing this again.": "将撤销全部 {count} 项授权。插件下次执行这些操作前会再次询问。"
+      "All {count} will be revoked. The plugin will ask before doing this again.": "将撤销全部 {count} 项授权。插件下次执行这些操作前会再次询问。",
+      "Open {name}": "打开「{name}」",
+      "Forked from {name}": "分支来源：{name}"
     },
     "approvalActions": {
       "read access to this path": "读取此路径",
@@ -1757,6 +1766,22 @@
       "Enter value": "输入值",
       "Please fill in all required fields: {fields}": "请填写所有必填项：{fields}",
       "Failed to save configuration: {error}": "保存配置失败：{error}"
+    },
+    "fork": {
+      "Forked from": "分支来源",
+      "Open side-by-side view": "并排查看两个会话",
+      "Conversation Forked": "已创建会话分支",
+      "Fork Environment Notice": "分支环境提示",
+      "Branched from conversation": "此分支来自会话",
+      ".": "。",
+      "Artifacts were copied into this conversation's artifact directory:": "产物已复制到此会话的产物目录：",
+      "Creating the forked conversation...": "正在创建会话分支…",
+      "Creating worktree for the forked conversation...": "正在为分支会话创建工作树…",
+      "Creating git worktree for the forked conversation...": "正在为分支会话创建 Git 工作树…",
+      "Creating workspace for the forked conversation...": "正在为分支会话创建工作区…",
+      "Fork warning": "创建会话分支时出现警告",
+      "Failed to fork conversation": "创建会话分支失败",
+      "The server returned no conversation to fork into.": "服务器未返回分支会话。"
     }
   },
   "plugin": {

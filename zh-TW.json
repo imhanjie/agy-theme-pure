@@ -258,6 +258,7 @@
       "Canceling": "正在取消",
       "Show details": "顯示詳情",
       "Hide details": "收起詳情",
+      "Hide snow": "隱藏飄雪",
       "Details": "詳情",
       "Learn more": "瞭解詳情",
       "Learn more.": "瞭解詳情。",
@@ -1374,7 +1375,10 @@
       "Copy File Name": "複製檔名",
       "Copy Relative Path": "複製相對路徑",
       "Maximize Width": "將表格展開至整行",
-      "Minimize Width": "恢復正文寬度"
+      "Minimize Width": "恢復正文寬度",
+      "Fork in Current Folder": "在目前資料夾中建立分支對話",
+      "Fork in New Git Worktree": "在新的 Git 工作樹中建立分支對話",
+      "Hide Seasonal Touches": "隱藏節日裝飾"
     },
     "hints": {
       "Create a project on this computer or remotely.": "在本機或遠程主機上建立專案。",
@@ -1460,7 +1464,10 @@
       "Table options": "表格選項",
       "Media actions": "媒體操作",
       "Open image preview": "開啟圖片預覽",
-      "Open video preview": "開啟影片預覽"
+      "Open video preview": "開啟影片預覽",
+      "Creating Fork...": "正在建立對話分支…",
+      "Close split view and go to forked conversation": "關閉並排檢視並前往分支對話",
+      "Creates a git worktree of this repository, with a working copy of its own.": "為此儲存庫建立獨立的 Git 工作樹與工作副本。"
     },
     "phrases": {
       "{count}h": "{count} 小時",
@@ -1643,7 +1650,9 @@
       "Allowed in {name}": "已在「{name}」中允許",
       "Revoke: {name}": "撤銷授權：{name}",
       "Revoke all: {name}": "撤銷全部授權：{name}",
-      "All {count} will be revoked. The plugin will ask before doing this again.": "將撤銷全部 {count} 項授權。插件下次執行這些操作前會再次詢問。"
+      "All {count} will be revoked. The plugin will ask before doing this again.": "將撤銷全部 {count} 項授權。插件下次執行這些操作前會再次詢問。",
+      "Open {name}": "開啟「{name}」",
+      "Forked from {name}": "分支來源：{name}"
     },
     "approvalActions": {
       "read access to this path": "讀取此路徑",
@@ -1757,6 +1766,22 @@
       "Enter value": "輸入值",
       "Please fill in all required fields: {fields}": "請填寫所有必填項：{fields}",
       "Failed to save configuration: {error}": "保存配置失敗：{error}"
+    },
+    "fork": {
+      "Forked from": "分支來源",
+      "Open side-by-side view": "並排檢視兩個對話",
+      "Conversation Forked": "已建立對話分支",
+      "Fork Environment Notice": "分支環境提示",
+      "Branched from conversation": "此分支來自對話",
+      ".": "。",
+      "Artifacts were copied into this conversation's artifact directory:": "產出檔案已複製到此對話的產出目錄：",
+      "Creating the forked conversation...": "正在建立對話分支…",
+      "Creating worktree for the forked conversation...": "正在為分支對話建立工作樹…",
+      "Creating git worktree for the forked conversation...": "正在為分支對話建立 Git 工作樹…",
+      "Creating workspace for the forked conversation...": "正在為分支對話建立工作區…",
+      "Fork warning": "建立對話分支時出現警告",
+      "Failed to fork conversation": "無法建立對話分支",
+      "The server returned no conversation to fork into.": "伺服器未傳回分支對話。"
     }
   },
   "plugin": {

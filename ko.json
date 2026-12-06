@@ -258,6 +258,7 @@
       "Canceling": "취소 중",
       "Show details": "세부 정보 표시",
       "Hide details": "세부 정보 접기",
+      "Hide snow": "눈 효과 숨기기",
       "Details": "세부 정보",
       "Learn more": "자세히 알아보기",
       "Learn more.": "자세히 알아보기.",
@@ -1374,7 +1375,10 @@
       "Copy File Name": "복사 파일 이름",
       "Copy Relative Path": "복사 상대 경로",
       "Maximize Width": "폭을 극화",
-      "Minimize Width": "Minimize 폭"
+      "Minimize Width": "Minimize 폭",
+      "Fork in Current Folder": "현재 폴더에서 대화 분기",
+      "Fork in New Git Worktree": "새 Git 작업 트리에서 대화 분기",
+      "Hide Seasonal Touches": "시즌 장식 숨기기"
     },
     "hints": {
       "Create a project on this computer or remotely.": "이 컴퓨터 또는 원격으로 프로젝트에 프로젝트를 만듭니다.",
@@ -1460,7 +1464,10 @@
       "Table options": "테이블 옵션",
       "Media actions": "미디어 작업",
       "Open image preview": "열린 이미지 미리보기",
-      "Open video preview": "Open video 미리보기"
+      "Open video preview": "Open video 미리보기",
+      "Creating Fork...": "대화 분기 생성 중…",
+      "Close split view and go to forked conversation": "분할 보기를 닫고 분기된 대화로 이동",
+      "Creates a git worktree of this repository, with a working copy of its own.": "이 저장소에 독립된 작업 복사본을 가진 Git 작업 트리를 만듭니다."
     },
     "phrases": {
       "{count}h": "{count}시간",
@@ -1643,7 +1650,9 @@
       "Allowed in {name}": "‘{name}’에서 허용됨",
       "Revoke: {name}": "권한 철회: {name}",
       "Revoke all: {name}": "모든 권한 철회: {name}",
-      "All {count} will be revoked. The plugin will ask before doing this again.": "권한 {count}개가 모두 철회됩니다. 다음에 플러그인이 해당 작업을 수행하기 전에 다시 묻습니다."
+      "All {count} will be revoked. The plugin will ask before doing this again.": "권한 {count}개가 모두 철회됩니다. 다음에 플러그인이 해당 작업을 수행하기 전에 다시 묻습니다.",
+      "Open {name}": "‘{name}’ 열기",
+      "Forked from {name}": "분기 원본: {name}"
     },
     "approvalActions": {
       "read access to this path": "이 경로 읽기",
@@ -1757,6 +1766,22 @@
       "Enter value": "값 입력",
       "Please fill in all required fields: {fields}": "모든 필수 항목을 입력하세요: {fields}",
       "Failed to save configuration: {error}": "구성을 저장하지 못했습니다: {error}"
+    },
+    "fork": {
+      "Forked from": "분기 원본",
+      "Open side-by-side view": "두 대화 나란히 보기",
+      "Conversation Forked": "대화가 분기되었습니다",
+      "Fork Environment Notice": "분기 환경 안내",
+      "Branched from conversation": "분기 원본 대화:",
+      ".": ".",
+      "Artifacts were copied into this conversation's artifact directory:": "결과물을 이 대화의 결과물 디렉터리에 복사했습니다:",
+      "Creating the forked conversation...": "대화 분기 생성 중…",
+      "Creating worktree for the forked conversation...": "분기된 대화의 작업 트리 생성 중…",
+      "Creating git worktree for the forked conversation...": "분기된 대화의 Git 작업 트리 생성 중…",
+      "Creating workspace for the forked conversation...": "분기된 대화의 작업공간 생성 중…",
+      "Fork warning": "대화 분기 경고",
+      "Failed to fork conversation": "대화를 분기하지 못했습니다",
+      "The server returned no conversation to fork into.": "서버에서 분기할 대화를 반환하지 않았습니다."
     }
   },
   "plugin": {
