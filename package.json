@@ -55,6 +55,7 @@
     "sidebar.js",
     "sidebar.css",
     "planning-orb.png",
+    "spinners.mjs",
     "i18n.mjs",
     "en.json",
     "zh-CN.json",

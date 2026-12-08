@@ -151,7 +151,8 @@ node "$env:USERPROFILE\.gemini\antigravity\agy-theme-pure\app\install.mjs" unins
 
 ## 致谢
 
-感谢 [LINUX DO](https://linux.do/) 社区。
+- 感谢 [LINUX DO](https://linux.do/) 社区。
+- 感谢 [unicode-animations](https://github.com/gunnargray-dev/unicode-animations) 提供全部 Unicode 点阵加载动画样式。
 
 ---
 

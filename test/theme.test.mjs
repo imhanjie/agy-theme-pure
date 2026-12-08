@@ -4,6 +4,7 @@ import {formatMessage, locales, readCatalog} from '../i18n.mjs';
 
 import { normalizePreference, systemDefaultLocale } from '../preferences.mjs';
 import palettes from '../palettes.json' with {type: 'json'};
+import { spinnerIds, spinnerOptions, spinners, spinnerStyles } from '../spinners.mjs';
 import { patchWorkbenchScript, themeWorkbenchScript } from '../workbench-resource.mjs';
 import { escapeXml, isSupportedNodeVersion, renderLaunchAgentPlist } from '../install.mjs';
 import { samePath } from '../platform.mjs';
@@ -26,10 +27,10 @@ test('first launch uses only the first macOS language, with English as the fallb
 
 test('legacy preferences keep the language and use the current appearance defaults', () => {
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', enabled: true, palette: 'classic', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, autoCheckUpdates: true, time: 9
+    locale: 'en', enabled: true, palette: 'classic', spinner: 'orb', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, autoCheckUpdates: true, time: 9
   });
   assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
-  const classic = {locale: 'zh-CN', enabled: true, palette: 'classic', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
+  const classic = {locale: 'zh-CN', enabled: true, palette: 'classic', spinner: 'orb', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
   assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true});
   assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false});
@@ -42,6 +43,27 @@ test('legacy preferences keep the language and use the current appearance defaul
   assert.equal(normalizePreference({...classic, smoothing: 'false'}), null);
   assert.equal(normalizePreference({...classic, palette: 'unknown'}), null);
   assert.equal(normalizePreference({...classic, palette: 'sage'}).palette, 'sage');
+  assert.equal(normalizePreference({...classic, spinner: 'unknown'}), null);
+  assert.equal(normalizePreference({...classic, spinner: 'helix'}).spinner, 'helix');
+});
+
+test('spinner catalog includes the default orb and all 18 unicode-animations styles', () => {
+  assert.equal(spinnerIds[0], 'orb');
+  assert.equal(spinnerIds.length, 19);
+  const css = spinnerStyles();
+  const options = spinnerOptions();
+  for (const id of spinnerIds) {
+    assert.ok(options[id]?.label);
+    for (const locale of locales) assert.equal(typeof options[id].label[locale], 'string');
+    if (id === 'orb') continue;
+    const spec = spinners[id];
+    assert.equal(spec.type, 'unicode');
+    assert.ok(Array.isArray(spec.frames) && spec.frames.length >= 4);
+    assert.ok(Number.isInteger(spec.interval) && spec.interval > 0);
+    assert.match(css, new RegExp(`@keyframes agy-spinner-${id}\\b`));
+    assert.match(css, new RegExp(`data-agy-spinner="${id}"`));
+    assert.match(css, new RegExp(`data-spinner="${id}"`));
+  }
 });
 
 test('language selection is independent of appearance and migrates the previous translation switch', () => {

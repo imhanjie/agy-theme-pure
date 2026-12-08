@@ -1,5 +1,5 @@
 // Mounted inside the host settings dialog. The native sidebar and close button stay in place.
-function createSettings(pluginVersion, palettes, getPreference, save, localize) {
+function createSettings(pluginVersion, palettes, spinners, getPreference, save, localize) {
   const t = (id, values) => localize(getPreference().locale, id, values);
   let view;
   let openOnMount = false;
@@ -49,6 +49,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
         view.page.querySelector('h2').focus({preventScroll: true});
       }
     } else {
+      view.closeSpinnerMenu?.();
       view.button.removeAttribute('aria-current');
     }
   }
@@ -65,6 +66,9 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
   function remove() {
     if (!view) return;
     show(false);
+    view.closeSpinnerMenu?.();
+    document.removeEventListener('pointerdown', view.onDocumentPointerDown, true);
+    document.removeEventListener('keydown', view.onDocumentKeyDown, true);
     view.sidebar.removeEventListener('click', view.onNavigate, true);
     view.entry.remove();
     view.page.remove();
@@ -74,7 +78,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
 
   function update() {
     if (!view) return;
-    const {enabled, locale, smoothing, palette, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
+    const {enabled, locale, smoothing, palette, spinner, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
     const title = t('settings.menuLabel');
     view.button.textContent = title;
     view.page.querySelector('#agy-plugin-settings-heading').textContent = title;
@@ -82,11 +86,13 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     view.page.querySelector('[for="agy-interface-language"]').textContent = t('settings.displayLanguage');
     view.page.querySelector('[for="agy-font-smoothing"]').textContent = t('settings.fontSmoothing');
     view.page.querySelector('[for="agy-color-palette"]').textContent = t('settings.colorScheme');
+    view.page.querySelector('#agy-tool-spinner-label').textContent = t('settings.toolSpinner');
     view.enabled.labels[0].textContent = t('settings.enablePure');
     view.enabled.checked = enabled;
     view.page.querySelector('#agy-reload-hint').textContent = t('settings.reloadHint');
-    for (const control of [view.smoothing, view.palette, view.glow, view.contextUsage, view.geminiQuota, view.audio, view.autoCheck])
+    for (const control of [view.smoothing, view.palette, view.spinnerTrigger, view.glow, view.contextUsage, view.geminiQuota, view.audio, view.autoCheck])
       control.closest('.agy-setting').hidden = !enabled;
+    if (!enabled) view.closeSpinnerMenu?.();
     view.language.value = locale;
     view.smoothing.checked = smoothing;
     view.glow.labels[0].textContent = t('settings.composerGlow');
@@ -114,6 +120,15 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
       t('audio.description');
     for (const option of view.palette.options) option.textContent = palettes[option.value].label[locale];
     view.palette.value = palette;
+    const currentSpinner = spinners[spinner] ? spinner : 'orb';
+    view.spinnerPreview.dataset.spinner = currentSpinner;
+    view.spinnerText.textContent = spinners[currentSpinner].label[locale] ?? spinners[currentSpinner].label.en;
+    for (const option of view.spinnerOptions) {
+      const id = option.dataset.value;
+      const selected = id === currentSpinner;
+      option.setAttribute('aria-selected', String(selected));
+      option.querySelector('.agy-spinner-option-name').textContent = spinners[id].label[locale] ?? spinners[id].label.en;
+    }
     updateRelease();
   }
 
@@ -155,6 +170,15 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
         <input id="agy-font-smoothing" type="checkbox" role="switch"></div>
       <div class="agy-setting"><label for="agy-color-palette"></label>
         <select id="agy-color-palette"></select></div>
+      <div class="agy-setting"><span id="agy-tool-spinner-label"></span>
+        <div class="agy-spinner-picker">
+          <button type="button" id="agy-tool-spinner" class="agy-spinner-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="agy-tool-spinner-label agy-tool-spinner-text">
+            <span class="agy-spinner-preview" aria-hidden="true"></span>
+            <span id="agy-tool-spinner-text" class="agy-spinner-label"></span>
+            <svg class="agy-spinner-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="agy-tool-spinner-menu" class="agy-spinner-menu" role="listbox" aria-labelledby="agy-tool-spinner-label" hidden></div>
+        </div></div>
       <div class="agy-setting"><label for="agy-composer-glow"></label>
         <input id="agy-composer-glow" type="checkbox" role="switch"></div>
       <div class="agy-setting"><label for="agy-show-context-usage"></label>
@@ -191,11 +215,29 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
       .agy-update-status:not(:empty), .agy-update-notes { margin-top: .65rem; }
       .agy-update-notes div { white-space: pre-wrap; overflow-wrap: anywhere; }
       .agy-setting select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: .5rem; padding: .3rem .6rem; }
+      .agy-spinner-picker { position: relative; }
+      .agy-spinner-trigger { display: inline-flex; align-items: center; gap: .5rem; min-width: 13rem; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: .5rem; padding: .3rem .6rem; cursor: pointer; }
+      .agy-spinner-trigger:hover { background: var(--agy-hover, var(--muted)); }
+      .agy-spinner-label { flex: 1; text-align: left; white-space: nowrap; }
+      .agy-spinner-chevron { flex: none; opacity: .7; transition: transform 140ms ease; }
+      .agy-spinner-trigger[aria-expanded="true"] .agy-spinner-chevron { transform: rotate(180deg); }
+      .agy-spinner-preview { display: inline-flex; align-items: center; justify-content: center; width: 3.4em; height: 20px; flex: none; }
+      .agy-spinner-preview[data-spinner="orb"]::before { content: ""; width: 18px; height: 18px; background-color: var(--agy-ink, currentColor); mask: var(--agy-planning-orb) left center / 14400% 100% no-repeat; animation: agy-planning-orb 5.71s steps(144, jump-none) infinite; transform: translateY(-0.75px); }
+      .agy-spinner-preview[data-spinner]:not([data-spinner="orb"])::before { font: 400 14px/1 "Apple Braille", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; color: var(--agy-ink, currentColor); white-space: pre; letter-spacing: 0; }
+      .agy-spinner-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; min-width: max(100%, 15.5rem); max-height: 18.5rem; overflow-y: auto; padding: 4px; background: var(--agy-popover, var(--card)); border: 1px solid var(--border); border-radius: .65rem; box-shadow: 0 10px 28px rgb(0 0 0 / 18%); }
+      .agy-spinner-menu[data-placement="top"] { top: auto; bottom: calc(100% + 4px); }
+      .agy-spinner-menu[hidden] { display: none; }
+      .agy-spinner-option { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .4rem .55rem; border: 0; border-radius: .45rem; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      .agy-spinner-option:hover, .agy-spinner-option:focus-visible { background: var(--agy-hover, var(--muted)); outline: none; }
+      .agy-spinner-option[aria-selected="true"] { background: var(--agy-selected, var(--muted)); }
+      .agy-spinner-option-name { flex: 1; white-space: nowrap; }
+      .agy-spinner-check { flex: none; opacity: 0; }
+      .agy-spinner-option[aria-selected="true"] .agy-spinner-check { opacity: 1; }
       .agy-setting input { appearance: none; display: inline-flex; align-items: center; width: 2.25rem; height: 1.35rem; padding: 2px; border: 1px solid var(--border); border-radius: 2rem; background: var(--muted); cursor: pointer; }
       .agy-setting input::before { content: ""; width: .95rem; height: .95rem; border-radius: 50%; background: var(--muted-foreground); }
       .agy-setting input:checked { justify-content: flex-end; background: var(--foreground); }
       .agy-setting input:checked::before { background: var(--background); }
-      .agy-setting :is(input, select):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+      .agy-setting :is(input, select, .agy-spinner-trigger):focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
     `;
     const action = page.querySelector('#agy-update-action');
     const status = page.querySelector('.agy-update-status');
@@ -226,6 +268,85 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     if (/^Win/.test(navigator.platform)) smoothing.closest('.agy-setting').style.display = 'none';
     const palette = page.querySelector('#agy-color-palette');
     for (const id of Object.keys(palettes)) palette.add(new Option(palettes[id].label.en, id));
+    const spinnerPicker = page.querySelector('.agy-spinner-picker');
+    const spinnerTrigger = page.querySelector('#agy-tool-spinner');
+    const spinnerPreview = spinnerTrigger.querySelector('.agy-spinner-preview');
+    const spinnerText = page.querySelector('#agy-tool-spinner-text');
+    const spinnerMenu = page.querySelector('#agy-tool-spinner-menu');
+    const spinnerOptions = [];
+    for (const id of Object.keys(spinners)) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'agy-spinner-option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.dataset.value = id;
+      option.innerHTML = `<span class="agy-spinner-preview" data-spinner="${id}" aria-hidden="true"></span><span class="agy-spinner-option-name"></span><svg class="agy-spinner-check" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8.5 3.3 3.2L13 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      option.addEventListener('click', () => {
+        save({spinner: id});
+        closeSpinnerMenu(true);
+      });
+      spinnerMenu.append(option);
+      spinnerOptions.push(option);
+    }
+    function closeSpinnerMenu(restoreFocus = false) {
+      if (spinnerMenu.hidden) return;
+      spinnerMenu.hidden = true;
+      spinnerTrigger.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) spinnerTrigger.focus({preventScroll: true});
+    }
+    function openSpinnerMenu() {
+      const rect = spinnerTrigger.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      spinnerMenu.dataset.placement = spaceBelow < 320 && rect.top > spaceBelow ? 'top' : 'bottom';
+      spinnerMenu.hidden = false;
+      spinnerTrigger.setAttribute('aria-expanded', 'true');
+      const selected = spinnerMenu.querySelector('[aria-selected="true"]') ?? spinnerOptions[0];
+      selected?.scrollIntoView({block: 'nearest'});
+      selected?.focus({preventScroll: true});
+    }
+    spinnerTrigger.addEventListener('click', () => {
+      if (spinnerMenu.hidden) openSpinnerMenu();
+      else closeSpinnerMenu();
+    });
+    spinnerTrigger.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openSpinnerMenu();
+      }
+    });
+    spinnerMenu.addEventListener('keydown', event => {
+      const index = spinnerOptions.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        spinnerOptions[(index + 1) % spinnerOptions.length]?.focus();
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        spinnerOptions[(index - 1 + spinnerOptions.length) % spinnerOptions.length]?.focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        spinnerOptions[0]?.focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        spinnerOptions.at(-1)?.focus();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSpinnerMenu(true);
+      } else if (event.key === 'Tab') {
+        closeSpinnerMenu();
+      }
+    });
+    const onDocumentPointerDown = event => {
+      if (!spinnerMenu.hidden && !spinnerPicker.contains(event.target)) closeSpinnerMenu();
+    };
+    const onDocumentKeyDown = event => {
+      if (!spinnerMenu.hidden && event.key === 'Escape') {
+        event.preventDefault();
+        closeSpinnerMenu(true);
+      }
+    };
+    document.addEventListener('pointerdown', onDocumentPointerDown, true);
+    document.addEventListener('keydown', onDocumentKeyDown, true);
     const glow = page.querySelector('#agy-composer-glow');
     glow.addEventListener('change', () => save({composerGlow: glow.checked}));
     const contextUsage = page.querySelector('#agy-show-context-usage');
@@ -238,7 +359,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
     const onNavigate = event => {
       if (!page.hidden && !entry.contains(event.target) && event.target.closest('button, a, input')) show(false);
     };
-    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, glow, contextUsage, geminiQuota, audio, audioHint, autoCheck, action, status, notes, onNavigate};
+    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, spinnerTrigger, spinnerPreview, spinnerText, spinnerMenu, spinnerOptions, closeSpinnerMenu, onDocumentPointerDown, onDocumentKeyDown, glow, contextUsage, geminiQuota, audio, audioHint, autoCheck, action, status, notes, onNavigate};
     button.addEventListener('click', () => show(true));
     sidebar.addEventListener('click', onNavigate, true);
     document.head.append(style);
@@ -273,7 +394,7 @@ function createSettings(pluginVersion, palettes, getPreference, save, localize) 
 }
 
 // Keep settings and shared preferences available even when the workbench is otherwise untouched.
-function mountWorkbench(preference, version, normalizePreference, palettes, pluginVersion, localize, createText, mountTheme, catalogs) {
+function mountWorkbench(preference, version, normalizePreference, palettes, spinners, pluginVersion, localize, createText, mountTheme, catalogs) {
   const previous = window.__agyPureLanguage;
   if (previous?.version === version) {
     previous.sync(preference);
@@ -288,9 +409,9 @@ function mountWorkbench(preference, version, normalizePreference, palettes, plug
   } catch {}
   let text, textUsesTheme;
   const root = document.documentElement;
-  const themeAttributes = ['data-agy-palette', 'data-agy-font-smoothing', 'data-agy-composer-glow',
+  const themeAttributes = ['data-agy-palette', 'data-agy-spinner', 'data-agy-font-smoothing', 'data-agy-composer-glow',
     'data-agy-audio-visualizer', 'data-agy-context-usage', 'data-agy-gemini-quota'];
-  const settings = createSettings(pluginVersion, palettes, () => pref, change => {
+  const settings = createSettings(pluginVersion, palettes, spinners, () => pref, change => {
     sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
     window.__agyPureSaveLanguage?.(JSON.stringify(pref));
   }, localize);
@@ -307,6 +428,7 @@ function mountWorkbench(preference, version, normalizePreference, palettes, plug
     }
     if (value.enabled) {
       root.dataset.agyPalette = value.palette;
+      root.dataset.agySpinner = value.spinner;
       root.dataset.agyFontSmoothing = value.smoothing ? 'on' : 'off';
       root.toggleAttribute('data-agy-composer-glow', value.composerGlow);
       root.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);

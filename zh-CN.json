@@ -1809,6 +1809,7 @@
     "settings.displayLanguage": "界面语言",
     "settings.fontSmoothing": "macOS 字体平滑",
     "settings.colorScheme": "配色方案",
+    "settings.toolSpinner": "工具调用动画",
     "settings.composerGlow": "输入框动效",
     "settings.contextUsage": "显示上下文使用情况",
     "settings.sidebarGeminiQuota": "侧边显示额度用量",

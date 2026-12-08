@@ -1809,6 +1809,7 @@
     "settings.displayLanguage": "Display language",
     "settings.fontSmoothing": "macOS font smoothing",
     "settings.colorScheme": "Color scheme",
+    "settings.toolSpinner": "Tool loading animation",
     "settings.composerGlow": "Input box animation",
     "settings.contextUsage": "Show context usage",
     "settings.sidebarGeminiQuota": "Show quota usage in sidebar",

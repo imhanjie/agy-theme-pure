@@ -320,7 +320,7 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['deployment.mjs', 'platform.mjs', 'windows-agent.mjs', 'session-usage.mjs', 'audio-meter.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
+  const requiredFiles = ['deployment.mjs', 'platform.mjs', 'windows-agent.mjs', 'session-usage.mjs', 'audio-meter.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'spinners.mjs', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
     try {

@@ -17,6 +17,7 @@ import {createAudioMeter} from './audio-meter.mjs';
 import { normalizePreference, systemDefaultLocale } from './preferences.mjs';
 import {locales, formatMessage} from './i18n.mjs';
 import initialPalettes from './palettes.json' with {type: 'json'};
+import { spinnerOptions, spinnerStyles } from './spinners.mjs';
 import { themeWorkbenchResource } from './workbench-resource.mjs';
 import { createReopenGuard } from './reopen.mjs';
 
@@ -393,6 +394,8 @@ function paletteStyles(themes) {
   }).join('\n');
 }
 const planningOrb = await readFile(new URL('planning-orb.png', import.meta.url), 'base64');
+const spinnerCss = spinnerStyles();
+const spinnerOptionMap = spinnerOptions();
 async function readAssets() {
   if (!watchFiles && cachedAssets) return cachedAssets;
   let stamp;
@@ -406,9 +409,9 @@ async function readAssets() {
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
-  const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}';
+  const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}\n' + spinnerCss;
   const hash = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(prompts)
-    .update(paletteSource).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
+    .update(paletteSource).update(JSON.stringify(spinnerOptionMap)).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
   for (const translation of translations) hash.update(translation);
   const version = hash.digest('hex');
   cachedStamp = stamp;
@@ -416,7 +419,7 @@ async function readAssets() {
   const catalogs = Object.fromEntries(locales.map((locale, i) => [locale, JSON.parse(translations[i])]));
   const catalogJson = Object.fromEntries(locales.map(locale => [locale, JSON.stringify(catalogs[locale])]));
   const enPluginJson = JSON.stringify({plugin: catalogs.en.plugin});
-  cachedAssets = {css, sidebar, language, settings, prompts, catalogJson, enPluginJson, version, pluginVersion, options};
+  cachedAssets = {css, sidebar, language, settings, prompts, catalogJson, enPluginJson, version, pluginVersion, options, spinners: spinnerOptionMap};
   return cachedAssets;
 }
 
@@ -428,7 +431,7 @@ function initialCatalogSource(assets, locale) {
 }
 
 function bundle(assets, locale = preference.locale) {
-  const { css, sidebar, language, settings, prompts, version, pluginVersion, options } = assets;
+  const { css, sidebar, language, settings, prompts, version, pluginVersion, options, spinners } = assets;
   const catalogSource = initialCatalogSource(assets, locale);
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
@@ -438,7 +441,7 @@ function bundle(assets, locale = preference.locale) {
     ${settings}
     ${language}
     const mountTheme = ${preference.enabled ? `() => (${sidebar})(${JSON.stringify(css)}, version, localize, (${prompts}))` : 'null'};
-    mountWorkbench(${JSON.stringify(preference)}, version, (${normalizePreference}), ${JSON.stringify(options)}, ${JSON.stringify(pluginVersion)},
+    mountWorkbench(${JSON.stringify(preference)}, version, (${normalizePreference}), ${JSON.stringify(options)}, ${JSON.stringify(spinners)}, ${JSON.stringify(pluginVersion)},
       localize, themeEnabled => createWorkbenchText(catalogs, localize, formatMessage, themeEnabled), mountTheme, catalogs);
     return version;})()`;
   return source;
@@ -524,7 +527,7 @@ try {
           if (state.hasCatalog) session.markCatalog(state.preference?.locale);
           else if (state.preference?.locale) session.dropCatalog(state.preference.locale);
           const needsSync = state.preference?.time < preference.time || (state.preference?.time === preference.time &&
-            ['enabled', 'locale', 'palette', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
+            ['enabled', 'locale', 'palette', 'spinner', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
           const targetLocale = preference.locale;
           if (targetLocale !== 'en' && (!state.hasCatalog || (needsSync && state.preference?.locale !== targetLocale))) {
             await session.ensureCatalog(targetLocale, assets);

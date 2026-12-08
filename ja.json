@@ -1809,6 +1809,7 @@
     "settings.displayLanguage": "表示言語",
     "settings.fontSmoothing": "macOS のフォントスムージング",
     "settings.colorScheme": "配色テーマ",
+    "settings.toolSpinner": "ツール実行アニメーション",
     "settings.composerGlow": "入力欄のアニメーション",
     "settings.contextUsage": "コンテキスト使用量を表示",
     "settings.sidebarGeminiQuota": "サイドバーに利用枠の使用状況を表示",

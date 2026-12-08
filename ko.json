@@ -1809,6 +1809,7 @@
     "settings.displayLanguage": "표시 언어",
     "settings.fontSmoothing": "macOS 글꼴 다듬기",
     "settings.colorScheme": "색상 테마",
+    "settings.toolSpinner": "도구 실행 애니메이션",
     "settings.composerGlow": "입력창 애니메이션",
     "settings.contextUsage": "컨텍스트 사용량 표시",
     "settings.sidebarGeminiQuota": "사이드바에 할당량 사용 현황 표시",
