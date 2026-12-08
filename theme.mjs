@@ -120,8 +120,16 @@ async function renderer(page) {
   let mainContext;
   let frameId;
   const loadedLocales = new Set();
-  function close() { socket.close(); }
+  let audioFlushTimer;
+  let lastSentBands;
+  function close() {
+    clearTimeout(audioFlushTimer);
+    audioFlushTimer = undefined;
+    socket.close();
+  }
   socket.addEventListener('close', () => {
+    clearTimeout(audioFlushTimer);
+    audioFlushTimer = undefined;
     for (const reject of pending.values()) reject(Error('窗口已关闭'));
     pending.clear();
   });
@@ -141,6 +149,7 @@ async function renderer(page) {
         (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext)) {
       mainContext = undefined;
       loadedLocales.clear();
+      lastSentBands = undefined;
     }
     if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
         event.name === '__agyPurePrompts' && preference.enabled) {
@@ -210,21 +219,59 @@ async function renderer(page) {
     close();
     throw error;
   }
+  const AUDIO_FOCUSED_INTERVAL_MS = 50;
+  const AUDIO_BACKGROUND_INTERVAL_MS = 66;
+  const AUDIO_DELTA_THRESHOLD = 1;
   let sendingAudio = false;
   let pendingBands;
-  async function sendAudio(bands) {
-    pendingBands = bands;
-    if (sendingAudio) return;
+  let lastAudioSentAt = 0;
+  let audioFocused = true;
+  function sameAudioBands(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    const aZero = a.every(v => v === 0);
+    const bZero = b.every(v => v === 0);
+    if (aZero !== bZero) return false;
+    if (aZero) return true;
+    for (let i = 0; i < a.length; i++) {
+      if (Math.abs(a[i] - b[i]) > AUDIO_DELTA_THRESHOLD) return false;
+    }
+    return true;
+  }
+  async function flushAudio() {
+    if (sendingAudio || pendingBands === undefined || socket.readyState !== WebSocket.OPEN) return;
     sendingAudio = true;
     try {
       while (pendingBands !== undefined && socket.readyState === WebSocket.OPEN) {
         const frame = pendingBands;
+        const immediate = frame === null || frame.every(v => v === 0);
+        if (!immediate) {
+          const minInterval = audioFocused ? AUDIO_FOCUSED_INTERVAL_MS : AUDIO_BACKGROUND_INTERVAL_MS;
+          const wait = minInterval - (Date.now() - lastAudioSentAt);
+          if (wait > 0) {
+            clearTimeout(audioFlushTimer);
+            audioFlushTimer = setTimeout(() => { audioFlushTimer = undefined; void flushAudio(); }, wait);
+            return;
+          }
+        }
         pendingBands = undefined;
+        if (sameAudioBands(frame, lastSentBands)) continue;
+        lastAudioSentAt = Date.now();
+        lastSentBands = frame ? [...frame] : null;
         await evaluate(`globalThis.__agyPureSidebar?.audioFrame?.(${JSON.stringify(frame)})`);
       }
     } catch { /* the window may navigate or close between frames */ }
     finally { sendingAudio = false; }
   }
+  function sendAudio(bands) {
+    pendingBands = bands;
+    if (bands === null) {
+      clearTimeout(audioFlushTimer);
+      audioFlushTimer = undefined;
+    }
+    void flushAudio();
+  }
+  function setAudioFocused(focused) { audioFocused = Boolean(focused); }
   let readingUsage = false;
   async function refreshUsage(request) {
     if (!request?.id || readingUsage) return;
@@ -242,10 +289,10 @@ async function renderer(page) {
     await evaluate(`if (globalThis.__agyPureLanguage && !globalThis.__agyPureLanguage.hasCatalog?.(${JSON.stringify(locale)})) globalThis.__agyPureLanguage.loadCatalog?.(${JSON.stringify(locale)}, ${assets.catalogJson[locale]})`);
     loadedLocales.add(locale);
   }
-  return { socket, close, evaluate, sendAudio, refreshUsage, ensureCatalog,
+  return { socket, close, evaluate, sendAudio, setAudioFocused, refreshUsage, ensureCatalog,
     markCatalog(locale) { if (locale && locale !== 'en') loadedLocales.add(locale); },
     dropCatalog(locale) { loadedLocales.delete(locale); },
-    resetCatalogs(locale) { loadedLocales.clear(); if (locale && locale !== 'en') loadedLocales.add(locale); },
+    resetCatalogs(locale) { loadedLocales.clear(); lastSentBands = undefined; if (locale && locale !== 'en') loadedLocales.add(locale); },
     audioWanted: false,
     async reloadIfThemeChanged(enabled) {
       if (themeEnabledAtLoad === enabled) return false;
@@ -465,7 +512,7 @@ try {
           const lang = globalThis.__agyPureLanguage, theme = globalThis.__agyPureSidebar;
           return {version: lang?.version, preference: lang?.preference, updateRevision: lang?.updateRevision,
             hasCatalog: lang?.hasCatalog?.(lang?.preference?.locale),
-            wantsAudio: theme?.wantsAudio?.(), usageRequest: theme?.usageRequest?.(),
+            wantsAudio: theme?.wantsAudio?.(), focused: document.hasFocus(), usageRequest: theme?.usageRequest?.(),
             sidebarReady: lang?.preference.enabled === false || theme?.nav?.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
         })()`);
         await remember(state.preference);
@@ -490,6 +537,7 @@ try {
           await session.evaluate(`globalThis.__agyPureLanguage?.setUpdateState(${JSON.stringify(updateState)})`);
         }
         const wantsAudio = Boolean(preference.enabled && state.wantsAudio && preference.audioVisualizer);
+        session.setAudioFocused(state.focused);
         if (session.audioWanted !== wantsAudio || state.version !== assets.version) {
           session.audioWanted = wantsAudio;
           void session.sendAudio(wantsAudio ? latestBands : null);

@@ -962,11 +962,10 @@
   }
 
   @scope (html[data-agy-pure-sidebar] [data-testid="conversation-navigator"]) {
-    :scope { left: 16px; width: 26px; }
+    :scope { left: 16px; width: 26px; contain: layout style; }
     ol { opacity: 1; }
     ol > li:has(> :is([data-turn-index], [data-group-key])) { height: var(--agy-turn-spacing) !important; }
     li { --agy-tick-width: 6px; }
-    li:has(> [data-group-key]) { --agy-tick-width: 10px; }
     li > button { width: 26px; justify-content: flex-start; padding: 0; }
     li > button > span[aria-hidden] {
       width: 26px;
@@ -978,9 +977,21 @@
       transform: scaleX(calc(var(--agy-tick-width) / 26px));
       transition: transform 160ms linear(0, .398 10%, .682 20%, .843 30%, .925 40%, .972 50%, 1.004 60%, 1.008 70%, 1.003 80%, 1);
     }
+    .agy-audio-canvas {
+      position: absolute;
+      left: 0;
+      pointer-events: none;
+      display: none;
+    }
     @media (prefers-reduced-motion: no-preference) {
-      :scope:where(html[data-agy-audio-visualizer] *) li > button > span[aria-hidden] {
-        transform: scaleX(calc((var(--agy-tick-width) + (26px - var(--agy-tick-width)) * var(--agy-audio-level, 0)) / 26px));
+      /* Render active audio bars onto a tiny software 2D canvas so 30fps smooth
+         interpolation avoids 120Hz compositor transitions and DOM style recalculations;
+         hover and focus restore the native ticks and their springy wave immediately. */
+      :scope[data-agy-audio-canvas]:not(:hover, :focus-within) > .agy-audio-canvas {
+        display: block;
+      }
+      :scope[data-agy-audio-canvas]:not(:hover, :focus-within) li > button > span[aria-hidden] {
+        visibility: hidden;
       }
     }
     li > button[aria-current="true"] > span { background: var(--agy-navigator-current, var(--agy-muted)); }

@@ -908,16 +908,100 @@ function mountSidebar(css, version, localize, installPrompts) {
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let cachedRails = [];
   let audioSyncCounter = 0;
+  let audioTickTimer = 0;
+  function currentThemeKey() {
+    return `${root.dataset.agyPalette || ''}|${root.className}`;
+  }
+  function destroyRailCanvas(entry) {
+    entry.rail?.removeAttribute('data-agy-audio-canvas');
+    entry.canvas?.remove();
+    entry.canvas = null;
+    entry.ctx = null;
+    entry.active = false;
+  }
+  function measureRail(entry) {
+    const {rail, ticks} = entry;
+    const ol = rail.querySelector('ol');
+    if (!ol || !ticks.length) return false;
+    const railRect = rail.getBoundingClientRect();
+    const olRect = ol.getBoundingClientRect();
+    if (!olRect.height) return false;
+    const topOff = Math.floor(olRect.top - railRect.top);
+    const height = Math.ceil(olRect.height) + 4;
+    const dpr = window.devicePixelRatio || 1;
+    let canvas = entry.canvas;
+    if (!canvas || !canvas.isConnected) {
+      canvas = document.createElement('canvas');
+      canvas.className = 'agy-audio-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      rail.appendChild(canvas);
+      entry.canvas = canvas;
+      entry.ctx = canvas.getContext('2d', {alpha: true, willReadFrequently: true});
+    }
+    if (entry.height !== height || entry.dpr !== dpr) {
+      canvas.width = Math.round(26 * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = '26px';
+      canvas.style.height = `${height}px`;
+      entry.height = height;
+      entry.dpr = dpr;
+    }
+    if (entry.topOff !== topOff) {
+      canvas.style.top = `${topOff}px`;
+      entry.topOff = topOff;
+    }
+    const ys = entry.ys;
+    let currentIndex = -1;
+    let normalColor = '';
+    let currentColor = '';
+    for (let i = 0; i < ticks.length; i++) {
+      const tick = ticks[i];
+      ys[i] = tick.getBoundingClientRect().top - railRect.top - topOff;
+      const isCurrent = tick.parentElement?.getAttribute('aria-current') === 'true';
+      if (isCurrent) {
+        currentIndex = i;
+        if (!currentColor) currentColor = getComputedStyle(tick).backgroundColor;
+      } else if (!normalColor) {
+        normalColor = getComputedStyle(tick).backgroundColor;
+      }
+    }
+    entry.currentIndex = currentIndex;
+    entry.normalColor = normalColor || currentColor || 'rgba(128,128,128,0.5)';
+    entry.currentColor = currentColor;
+    entry.olHeight = ol.offsetHeight;
+    entry.olTop = ol.offsetTop;
+    entry.themeKey = currentThemeKey();
+    entry.measured = true;
+    return true;
+  }
   function refreshRails() {
     const next = [];
+    const seen = new Set();
     for (const rail of document.querySelectorAll(railSelector)) {
       const existing = cachedRails.find(entry => entry.rail === rail);
       const ticks = Array.from(rail.querySelectorAll('li > button > span[aria-hidden]'));
       if (existing && existing.ticks.length === ticks.length && existing.ticks.every((t, i) => t === ticks[i])) {
+        seen.add(existing);
         next.push(existing);
       } else {
-        next.push({rail, ticks, levels: new Array(ticks.length).fill(-1)});
+        if (existing) {
+          destroyRailCanvas(existing);
+          seen.add(existing);
+        }
+        next.push({
+          rail, ticks,
+          targets: new Float32Array(ticks.length),
+          current: new Float32Array(ticks.length),
+          ys: new Float32Array(ticks.length),
+          canvas: null, ctx: null,
+          height: 0, topOff: -1, dpr: 0, olHeight: -1, olTop: -1,
+          currentIndex: -1, normalColor: '', currentColor: '',
+          themeKey: '', measured: false, active: false
+        });
       }
+    }
+    for (const old of cachedRails) {
+      if (!seen.has(old)) destroyRailCanvas(old);
     }
     cachedRails = next;
     return cachedRails;
@@ -926,9 +1010,111 @@ function mountSidebar(css, version, localize, installPrompts) {
     if (!root.hasAttribute('data-agy-audio-visualizer') || document.hidden || reducedMotion.matches) return false;
     return refreshRails().some(({rail, ticks}) => ticks.length > 0 && rail.getClientRects().length > 0);
   }
+  function renderAudioStep() {
+    audioTickTimer = 0;
+    if (!root.hasAttribute('data-agy-audio-visualizer') || document.hidden || reducedMotion.matches) {
+      audioFrame(null);
+      return;
+    }
+    const focused = document.hasFocus();
+    const interval = focused ? 33 : 50;
+    const attack = focused ? 0.42 : 0.52;
+    const release = focused ? 0.22 : 0.30;
+    const themeKey = currentThemeKey();
+    let keepRunning = false;
+    for (const entry of cachedRails) {
+      const {rail, ticks, targets, current, ys} = entry;
+      const count = ticks.length;
+      if (!count || !rail.isConnected) continue;
+      let anyEnergy = false;
+      let changed = !entry.active;
+      for (let i = 0; i < count; i++) {
+        const tgt = targets[i];
+        const cur = current[i];
+        const diff = tgt - cur;
+        let next = cur;
+        if (Math.abs(diff) < 0.004) {
+          next = tgt;
+        } else {
+          next = cur + diff * (diff > 0 ? attack : release);
+          if (tgt === 0 && next < 0.008) next = 0;
+        }
+        if (next !== cur) {
+          current[i] = next;
+          changed = true;
+        }
+        if (next > 0 || tgt > 0) anyEnergy = true;
+      }
+      if (!anyEnergy) {
+        if (entry.active) {
+          entry.active = false;
+          rail.removeAttribute('data-agy-audio-canvas');
+          entry.ctx?.clearRect(0, 0, 26, entry.height);
+        }
+        continue;
+      }
+      keepRunning = true;
+      if (rail.matches(':hover, :focus-within')) continue;
+      const ol = rail.querySelector('ol');
+      if (!entry.measured || !entry.canvas?.isConnected || entry.themeKey !== themeKey ||
+          (ol && (ol.offsetHeight !== entry.olHeight || ol.offsetTop !== entry.olTop))) {
+        if (!measureRail(entry)) continue;
+        changed = true;
+      } else {
+        // Lightweight check for active-turn highlight movement.
+        let activeIdx = -1;
+        for (let i = 0; i < count; i++) {
+          if (ticks[i].parentElement?.getAttribute('aria-current') === 'true') { activeIdx = i; break; }
+        }
+        if (activeIdx !== entry.currentIndex) {
+          entry.currentIndex = activeIdx;
+          if (activeIdx >= 0 && !entry.currentColor) {
+            entry.currentColor = getComputedStyle(ticks[activeIdx]).backgroundColor || entry.normalColor;
+          }
+          changed = true;
+        }
+      }
+      if (!entry.active) {
+        entry.active = true;
+        rail.setAttribute('data-agy-audio-canvas', '');
+        changed = true;
+      }
+      if (!changed || !entry.ctx) continue;
+      const ctx = entry.ctx;
+      const dpr = entry.dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, 26, entry.height);
+      ctx.fillStyle = entry.normalColor;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        if (i === entry.currentIndex) continue;
+        const w = 6 + 20 * current[i];
+        ctx.roundRect(0, ys[i], w, 2, 1);
+      }
+      ctx.fill();
+      if (entry.currentIndex >= 0 && entry.currentIndex < count) {
+        const i = entry.currentIndex;
+        const w = 6 + 20 * current[i];
+        ctx.fillStyle = entry.currentColor || entry.normalColor;
+        ctx.beginPath();
+        ctx.roundRect(0, ys[i], w, 2, 1);
+        ctx.fill();
+      }
+    }
+    if (keepRunning) {
+      audioTickTimer = setTimeout(renderAudioStep, interval);
+    }
+  }
   function audioFrame(bands) {
     if (!bands) {
+      if (audioTickTimer) {
+        clearTimeout(audioTickTimer);
+        audioTickTimer = 0;
+      }
+      for (const entry of cachedRails) destroyRailCanvas(entry);
       for (const rail of document.querySelectorAll(railSelector)) {
+        rail.removeAttribute('data-agy-audio-canvas');
+        rail.querySelector('.agy-audio-canvas')?.remove();
         for (const tick of rail.querySelectorAll('li > button > span[aria-hidden]')) {
           tick.style.removeProperty('--agy-audio-level');
         }
@@ -937,12 +1123,14 @@ function mountSidebar(css, version, localize, installPrompts) {
       audioSyncCounter = 0;
       return;
     }
-    if (!cachedRails.length || ++audioSyncCounter >= 20 ||
+    if (!cachedRails.length || ++audioSyncCounter >= 60 ||
         cachedRails.some(({rail, ticks}) => !rail.isConnected || (ticks.length && !ticks[0].isConnected))) {
       audioSyncCounter = 0;
       refreshRails();
     }
-    for (const {ticks, levels} of cachedRails) {
+    let hasWork = false;
+    for (const entry of cachedRails) {
+      const {ticks, targets, current} = entry;
       const count = ticks.length;
       if (!count) continue;
       for (let index = 0; index < count; index++) {
@@ -951,10 +1139,13 @@ function mountSidebar(css, version, localize, installPrompts) {
         const end = Math.ceil((index + 1) * bands.length / count);
         let level = 0;
         for (let band = start; band < end; band++) level = Math.max(level, bands[band]);
-        if (levels[index] === level) continue;
-        levels[index] = level;
-        ticks[index].style.setProperty('--agy-audio-level', String(level / 100));
+        const normalized = level / 100;
+        targets[index] = normalized;
+        if (normalized > 0 || current[index] > 0) hasWork = true;
       }
+    }
+    if (hasWork && !audioTickTimer) {
+      renderAudioStep();
     }
   }
   globalThis.__agyPureSidebar = {
