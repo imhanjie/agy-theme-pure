@@ -1161,7 +1161,7 @@
   }
 
   @scope (html[data-agy-pure-sidebar]) {
-    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"]) {
+    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"], .agy-stop-button) {
       box-sizing: border-box;
       width: 28px;
       height: 28px;
@@ -1170,13 +1170,13 @@
       display: inline-grid;
       place-items: center;
     }
-    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"]):enabled {
+    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"], .agy-stop-button):enabled {
       background: var(--agy-action-fill, var(--agy-ink));
       color: var(--agy-action-ink, var(--agy-canvas));
       border-color: transparent;
       box-shadow: none !important;
     }
-    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"]):focus-visible {
+    button:is([data-testid="send-button"], [data-testid="side-question-reply-send"], [data-testid="input-cancel-button"], .agy-stop-button):focus-visible {
       outline: 2px solid var(--agy-ink);
       outline-offset: 2px;
     }
@@ -1188,7 +1188,7 @@
       mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 13.5v-11m-4.6 4.6L8 2.5l4.6 4.6' fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
     }
     button:is([data-testid="send-button"], [data-testid="side-question-reply-send"]) > svg > path { visibility: hidden; }
-    button[data-testid="input-cancel-button"] > div {
+    button:is([data-testid="input-cancel-button"], .agy-stop-button) > :is(div, span[aria-hidden="true"]) {
       width: 9px;
       height: 9px;
       border-radius: 1.5px;
