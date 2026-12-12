@@ -13,7 +13,7 @@
 
 ## 适配版本
 
-**Antigravity 2.38.0**
+**Antigravity 2.40.0**（兼容旧版 HTTPS 工作台）
 
 ## 特性
 

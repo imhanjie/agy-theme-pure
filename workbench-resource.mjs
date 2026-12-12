@@ -10,7 +10,19 @@ const localized = serializer.replace('label:d.label,', 'label:globalThis.__agyPu
 // before applying the palette, so both sites must match the same build.
 const darkSeed = /(?<![\w$])(?<seed>[\w$]+)=\{background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"\}/g;
 const lightSeed = /(?<![\w$])(?<seed>[\w$]+)=\{background:"#FFFFFF",foreground:"#0A0A0C",primary:"#2F75C3"\}/g;
-const palette = /(?<![\w$])(?<values>[\w$]+)=(?<isDefault>[\w$]+\[(?<mode>[\w$]+)\]\.includes\([\w$]+\[\k<mode>\]\?\?""\))\?[\w$]+\((?<custom>[\w$]+),\k<mode>\):\k<custom>\?\?\{\};(?<apply>[\w$]+\((?:[\w$]+,){3}\k<values>\);)/g;
+const inlineDefault = /[\w$]+\[(?<mode>[\w$]+)\]\.includes\([\w$]+\[\k<mode>\]\?\?""\)/;
+// 2.40 extracts the same default-preset check into a helper. Verify its
+// implementation before treating a two-argument call as the default check.
+const defaultCall = /(?<helper>[\w$]+)\((?<mode>[\w$]+),[\w$]+\[\k<mode>\]\)/;
+const defaultHelper = /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{return [\w$]+\[\2\]\.includes\(\3\?\?""\)\}/g;
+
+function palettePattern(condition) {
+  return new RegExp(String.raw`(?<![\w$])(?<values>[\w$]+)=(?<isDefault>${condition.source})` +
+    String.raw`\?[\w$]+\((?<custom>[\w$]+),\k<mode>\):\k<custom>\?\?\{\};(?<apply>[\w$]+\((?:[\w$]+,){3}\k<values>\);)`, 'g');
+}
+
+const inlinePalette = palettePattern(inlineDefault);
+const helperPalette = palettePattern(defaultCall);
 
 function uniqueMatch(source, pattern) {
   const matches = source.matchAll(pattern);
@@ -26,8 +38,9 @@ export function patchWorkbenchScript(source, initialPalette = 'classic', themes 
   }
   const seed = uniqueMatch(source, darkSeed);
   const light = uniqueMatch(source, lightSeed);
-  const renderer = uniqueMatch(source, palette);
-  const darkPresetPatched = Boolean(seed && renderer);
+  const renderer = uniqueMatch(source, inlinePalette) ?? uniqueMatch(source, helperPalette);
+  const helper = renderer?.groups.helper;
+  const darkPresetPatched = Boolean(seed && renderer && (!helper || uniqueMatch(source, defaultHelper)?.[1] === helper));
   // The themed permission trigger sits on the left of the composer. Let the
   // native positioner align to that edge and handle collisions and submenus.
   let body = source.replace('align:"end",offset:6,"data-testid":"permissions-menu"',
@@ -104,7 +117,7 @@ export async function themeWorkbenchResource(command, event, url, onWarning, ini
     const missingPreset = themeEnabled && !cached.darkPresetPatched;
     if (missingPreset || !cached.menuPatched) {
       const skipped = [missingPreset && '默认深色预设', !cached.menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
-      onWarning?.(`当前 Antigravity 版本与已验证版本（2.35.2、2.36.0、2.38.0）的 /main.js 特征不完全匹配，已自动跳过：${skipped}。`);
+      onWarning?.(`当前 Antigravity 的 /main.js 特征与预期不完全匹配，已自动跳过：${skipped}。`);
     }
     if (cached.unchanged) return;
     const responseHeaders = event.responseHeaders.filter(({name}) => !/^(content-length|content-encoding|transfer-encoding|etag|content-md5|digest|cache-control)$/i.test(name));

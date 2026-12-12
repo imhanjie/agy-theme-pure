@@ -458,7 +458,7 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
   window.addEventListener('storage', onStorage);
   sync(pref);
   settings.mount();
-  const ignoredRoots = '[data-agy-plugin-settings],.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,[data-testid="autoscroll-viewport"],[data-testid="sidecar-logs-content"],[data-testid="terminal-surface"]';
+  const ignoredRoots = '[data-agy-plugin-settings],.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,[data-testid="autoscroll-viewport"],[data-testid="sidecar-logs-content"],[data-testid="terminal-surface"],[data-testid="terminal-active"]';
   let mountFrame = 0;
   function scheduleMount() {
     if (mountFrame) return;

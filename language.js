@@ -34,15 +34,17 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const archiveToast = '[data-testid="toast-notification"][data-notification-tag^="archive-conversation-"]';
   const forkToast = '[data-testid="toast-notification"][data-notification-tag^="conversation-fork-"]';
   const archiveText = lookup('archiveNotification');
+  // The 2.40 tab surface also contains connection UI. Skip only the live terminal.
+  const terminalOutput = '[data-testid=terminal-surface],[data-testid=terminal-active]';
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
     '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '.agy-composer-glow-layer', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *, ${forkToast} *)`,
-    '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', '[data-testid=terminal-surface]',
+    '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', terminalOutput,
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
     '[data-testid=ssh-connect-host-option] span.truncate', '[data-testid=ssh-config-file-name][tabindex]'
   ].join(',');
-  const fastExcluded = '.monaco-editor,.cm-editor,.xterm,.agy-composer-glow-layer,[data-testid=sidecar-logs-content],[data-testid=terminal-surface],[data-testid=transcript-line-text],[data-testid=user-message-content],[data-agy-plugin-settings]';
+  const fastExcluded = '.monaco-editor,.cm-editor,.xterm,.agy-composer-glow-layer,[data-testid=sidecar-logs-content],[data-testid=transcript-line-text],[data-testid=user-message-content],[data-agy-plugin-settings],' + terminalOutput;
   const toastMarkdown = archiveToast + ',' + forkToast;
   const dynamic = [
     '.agy-sidebar-row', '[data-testid=project-header]', '[data-testid=breadcrumb-segment]', '[data-main-content-header] nav a',
@@ -61,7 +63,8 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     '[role=status]', '[role=listbox]', 'button', '[role=button]', '[data-testid=fastpick]', '.react-tooltip',
     '.surface-composer-card', '[data-testid=agent-input-box]', '[data-testid=model-selector-panel]',
     '[data-testid=workspace-customizations-view]', '[data-testid=project-customizations-content]', '[data-testid=sidecars-view]',
-    '[data-testid=bottom-terminal-panel]', '[data-testid^="toast-"]', '[data-testid=context-menu-popup]',
+    '[data-testid=bottom-terminal-panel]', '[data-testid=terminal-tab-connecting]', '[data-testid=bottom-terminal-panel-empty]',
+    '[data-testid^="toast-"]', '[data-testid=context-menu-popup]',
     '[data-testid=context-menu-submenu-popup]', '[data-testid=inline-permission-in-chat]', '[data-testid=browser-initial-state]',
     '[data-testid=schedule-editor-panel]', '[data-testid=new-sidecar-modal]', '[data-testid=sidecar-detail]',
     'nav[data-testid=plugins-tabs]', '.sticky:has([data-testid=plugins-tabs])', '[data-testid=customizations-marketplace]',
@@ -77,7 +80,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const menuWords = lookup('menu');
   const hints = lookup('hints');
   const menuSurface = '[role=menu],[role=menuitem],[data-testid=context-menu-popup],[data-testid=context-menu-submenu-popup]';
-  const markdownControl = 'button[data-testid=markdown-table-menu]';
+  // 2.40 puts code-block toolbar buttons inside <pre>. Only localize the
+  // controls' attributes, never the body of the rendered code or Markdown.
+  const markdownRoot = '.prose,.markdown-body,pre';
+  const markdownControl = 'button[data-testid=markdown-table-menu],pre > .md-code-surface > .justify-between > .justify-end > button[data-tooltip-id]';
   const timedSummary = '[data-testid=worked-for-collapsible],[data-testid=progress-updates-collapsible],[data-testid=subagent-group-collapsible]';
   const liveStatus = '[data-testid=agent-loading],[data-testid=ephemeral-tool-status],[data-testid=idle-status-text],[data-testid=live-status-row],[data-testid=tool-group-collapsible] .shimmer-text-content';
   const thinkingStatus = '[data-testid=thinking-collapsible-trigger],.tabular-nums .shimmer-text-content';
@@ -284,6 +290,12 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     const hint = el.closest('[role=tooltip],.compact-tooltip,[data-hover-card-popup]');
     if (hint && el.closest('[data-testid^="hover-card-title"],[data-testid=lsp-hover-body],[data-testid=lsp-hover-signature]')) return null;
     const isHint = hint || (attr && ['title','aria-label','aria-description','data-tooltip-content','data-tooltip'].includes(attr));
+    // Some 2.40 labels live on the region or fieldset instead of its buttons.
+    if (attr === 'aria-label') {
+      if (word === 'notifications' && el.matches('[role=region]')) return settings.get(word);
+      if (el.matches('[data-testid=conversation-navigator], [data-testid=aux-pane-floating-composer], [data-testid=model-selector-effort-info], fieldset') && hints.has(word))
+        return hints.get(word);
+    }
     if (el.closest('[data-testid=permission-trigger-command]'))
       return !attr && word === 'command:' ? approvals.get(word) : null;
     let approval;
@@ -960,7 +972,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     // Fields on editable controls may have a placeholder; skip only their descendants.
     if (root.closest(excluded)) {
       if (root.matches(markdownControl)) element(root);
-      else if (root.closest('.prose,.markdown-body')) root.querySelectorAll(markdownControl).forEach(btn => element(btn));
+      else if (root.closest(markdownRoot)) root.querySelectorAll(markdownControl).forEach(btn => element(btn));
       return;
     }
     element(root, true);
@@ -969,7 +981,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       acceptNode(node) {
         if (node.nodeType === 1) {
           if (node.matches(excluded)) {
-            if (node.matches('.prose,.markdown-body')) node.querySelectorAll(markdownControl).forEach(btn => element(btn));
+            if (node.matches(markdownRoot)) node.querySelectorAll(markdownControl).forEach(btn => element(btn));
             return NodeFilter.FILTER_REJECT;
           }
           if (node.matches('textarea,[contenteditable=true]')) {
@@ -1026,7 +1038,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
         if (targetElement.hasAttribute(attr)) field(targetElement, attr);
         continue;
       }
-      const prose = targetElement.closest('.prose,.markdown-body');
+      const prose = targetElement.closest(markdownRoot);
       if (prose && !prose.closest(toastMarkdown)) {
         if (record.type === 'childList') {
           for (const n of record.addedNodes) {

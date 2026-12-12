@@ -411,6 +411,7 @@
       "Terminal": "終端機",
       "New Terminal": "新建終端機",
       "Close Panel": "關閉面板",
+      "Starting terminal…": "正在啟動終端機…",
       "Connecting to terminal...": "正在連接終端機…",
       "No active terminals": "暫無運行中的終端機",
       "Browser": "瀏覽器",
@@ -1382,6 +1383,12 @@
       "Hide Seasonal Touches": "隱藏節日裝飾"
     },
     "hints": {
+      "Customize Sidebar": "自訂側欄",
+      "Response actions": "回覆操作",
+      "At mention code block": "在輸入框中引用程式碼區塊",
+      "About thinking effort": "關於推理強度",
+      "Conversation input": "對話輸入框",
+      "Snooze conversation": "稍後提醒我查看此對話",
       "Create a project on this computer or remotely.": "在本機或遠程主機上建立專案。",
       "Create a project on a machine you reach over SSH. It opens in that host's own window.": "通過 SSH 連接遠程主機並建立專案。專案會在該主機的專屬視窗中開啟。",
       "Undo to this point": "回退到此處",

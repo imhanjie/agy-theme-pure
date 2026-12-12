@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import {windows, portFile, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion, samePath} from './platform.mjs';
+import {windows, portFile, isWorkbenchPage, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion, samePath} from './platform.mjs';
 import {windowsLog, startupLink, installWindowsShortcuts, removeWindowsShortcuts, startWindowsAgent, stopWindowsAgent, queryAgent} from './windows-agent.mjs';
 import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
 import {locales, readCatalog} from './i18n.mjs';
 import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
 
-export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0', '2.38.0'];
+export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0', '2.38.0', '2.40.0'];
 export const VERIFIED_APP_VERSION = VERIFIED_APP_VERSIONS.at(-1);
 export const SERVICE_LABEL = 'com.agy-theme-pure.agent';
 
@@ -144,17 +144,7 @@ async function probeDebugPages() {
       redirect: 'error'
     });
     if (!response.ok) return { ok: false, port, reason: `HTTP ${response.status}` };
-    const targets = (await response.json()).filter(page => {
-      if (page.type !== 'page' || !page.webSocketDebuggerUrl) return false;
-      try {
-        const origin = new URL(page.url);
-        const ws = new URL(page.webSocketDebuggerUrl);
-        return origin.protocol === 'https:' && origin.hostname === '127.0.0.1' &&
-          ws.protocol === 'ws:' && ['localhost', '127.0.0.1'].includes(ws.hostname) && +ws.port === port;
-      } catch {
-        return false;
-      }
-    });
+    const targets = (await response.json()).filter(page => isWorkbenchPage(page, port));
     return { ok: true, port, count: targets.length };
   } catch (error) {
     return { ok: false, reason: error.code === 'ENOENT' ? '未检测到调试端口（应用未以调试模式启动）' : (error.code ?? error.message) };

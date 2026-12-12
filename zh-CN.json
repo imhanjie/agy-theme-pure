@@ -411,6 +411,7 @@
       "Terminal": "终端",
       "New Terminal": "新建终端",
       "Close Panel": "关闭面板",
+      "Starting terminal…": "正在启动终端…",
       "Connecting to terminal...": "正在连接终端…",
       "No active terminals": "暂无运行中的终端",
       "Browser": "浏览器",
@@ -1382,6 +1383,12 @@
       "Hide Seasonal Touches": "隐藏节日装饰"
     },
     "hints": {
+      "Customize Sidebar": "自定义侧栏",
+      "Response actions": "回复操作",
+      "At mention code block": "在输入框中引用代码块",
+      "About thinking effort": "关于推理强度",
+      "Conversation input": "会话输入框",
+      "Snooze conversation": "稍后提醒我查看此会话",
       "Create a project on this computer or remotely.": "在本机或远程主机上创建项目。",
       "Create a project on a machine you reach over SSH. It opens in that host's own window.": "通过 SSH 连接远程主机并创建项目。项目会在该主机的专属窗口中打开。",
       "Undo to this point": "回退到此处",

@@ -411,6 +411,7 @@
       "Terminal": "Terminal",
       "New Terminal": "New Terminal",
       "Close Panel": "Close Panel",
+      "Starting terminal…": "Starting terminal…",
       "Connecting to terminal...": "Connecting to terminal...",
       "No active terminals": "No active terminals",
       "Browser": "Browser",
@@ -1382,6 +1383,12 @@
       "Hide Seasonal Touches": "Hide Seasonal Touches"
     },
     "hints": {
+      "Customize Sidebar": "Customize Sidebar",
+      "Response actions": "Response actions",
+      "At mention code block": "At mention code block",
+      "About thinking effort": "About thinking effort",
+      "Conversation input": "Conversation input",
+      "Snooze conversation": "Snooze conversation",
       "Create a project on this computer or remotely.": "Create a project on this computer or remotely.",
       "Create a project on a machine you reach over SSH. It opens in that host's own window.": "Create a project on a machine you reach over SSH. It opens in that host's own window.",
       "Undo to this point": "Undo to this point",

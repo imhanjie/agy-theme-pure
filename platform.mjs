@@ -14,6 +14,29 @@ export const portFile = join(profile, 'DevToolsActivePort');
 export const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const run = promisify(execFile);
 
+// These routes share the 2.40 workbench. Switching tabs changes the URL but
+// keeps the same document and CDP target. Exclude unrelated local previews.
+function isHttpWorkbenchPath(path) {
+  return path === '/' || /^\/(?:feeds|history|settings|settings-standalone|chatski-connect)\/?$/.test(path) ||
+    /^\/(?:c|battle)\/[^/]+\/?$/.test(path) || /^\/forked\/[^/]+\/[^/]+\/?$/.test(path) ||
+    /^\/view\/[^/]+(?:\/|$)/.test(path) || /^\/(?:sidecars|customizations|plugins)(?:\/|$)/.test(path);
+}
+
+export function isWorkbenchPage(page, port) {
+  if (page?.type !== 'page' || !page.webSocketDebuggerUrl) return false;
+  try {
+    const origin = new URL(page.url);
+    const ws = new URL(page.webSocketDebuggerUrl);
+    const httpWorkbench = origin.protocol === 'http:' && Number(origin.port) > 0 && isHttpWorkbenchPath(origin.pathname);
+    return (origin.protocol === 'https:' || httpWorkbench) && origin.hostname === '127.0.0.1' &&
+      !origin.username && !origin.password && !ws.username && !ws.password &&
+      ws.protocol === 'ws:' && ['localhost', '127.0.0.1'].includes(ws.hostname) && Number(ws.port) === port;
+  } catch {
+    // A transient or malformed target must not hide the other windows.
+    return false;
+  }
+}
+
 export function windowsExecutable() {
   if (process.env.AGY_APP_PATH) return existsSync(process.env.AGY_APP_PATH) ? process.env.AGY_APP_PATH : undefined;
   const candidates = [
