@@ -94,6 +94,8 @@ test('spinner catalog includes the default orb and all 18 unicode-animations sty
   assert.equal(spinnerIds[0], 'orb');
   assert.equal(spinnerIds.length, 19);
   const css = spinnerStyles();
+  // Adding an animation should not add workbench selector matches to every render.
+  assert.doesNotMatch(css, /:has\(|\[data-testid/);
   const options = spinnerOptions();
   for (const id of spinnerIds) {
     assert.ok(options[id]?.label);
@@ -104,7 +106,8 @@ test('spinner catalog includes the default orb and all 18 unicode-animations sty
     assert.ok(Array.isArray(spec.frames) && spec.frames.length >= 4);
     assert.ok(Number.isInteger(spec.interval) && spec.interval > 0);
     assert.match(css, new RegExp(`@keyframes agy-spinner-${id}\\b`));
-    assert.match(css, new RegExp(`data-agy-spinner="${id}"`));
+    const animation = `agy-spinner-${id} ${spec.frames.length * spec.interval}ms steps(1, end) infinite`;
+    assert.ok(css.includes(`html[data-agy-spinner="${id}"] { --agy-spinner-frame: ${JSON.stringify(spec.frames[0])}; --agy-spinner-animation: ${animation}; }`));
     assert.match(css, new RegExp(`data-spinner="${id}"`));
   }
 });

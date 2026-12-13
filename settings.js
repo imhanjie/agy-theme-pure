@@ -468,23 +468,34 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
   window.addEventListener('storage', onStorage);
   sync(pref);
   settings.mount();
-  const ignoredRoots = '[data-agy-plugin-settings],.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,[data-testid="autoscroll-viewport"],[data-testid="sidecar-logs-content"],[data-testid="terminal-surface"],[data-testid="terminal-active"]';
+  const ignoredRoots = '[data-agy-plugin-settings],.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,.file-viewer-root,.code-line,[data-testid="tab-file-tree-sidebar"],[data-testid="autoscroll-viewport"],[data-testid="sidecar-logs-content"],[data-testid="terminal-surface"],[data-testid="terminal-active"]';
   let mountFrame = 0;
   function scheduleMount() {
     if (mountFrame) return;
     mountFrame = requestAnimationFrame(() => {
       mountFrame = 0;
-      if (settings.detached() || document.querySelector('[data-testid="settings-sidebar"]')) settings.mount();
+      settings.mount();
     });
   }
   const observer = new MutationObserver(records => {
+    if (mountFrame) return;
     if (settings.detached()) { scheduleMount(); return; }
     for (const record of records) {
-      if (!record.addedNodes.length && !record.removedNodes.length) continue;
+      if (!record.addedNodes.length) continue;
       const target = record.target;
       if (target.nodeType === 1 && target.closest(ignoredRoots)) continue;
-      scheduleMount();
-      return;
+      // Settings may arrive as a whole dialog or in several React commits.
+      if (target.closest('.settings-modal-container,[data-testid="settings-sidebar"]')) {
+        scheduleMount();
+        return;
+      }
+      for (const node of record.addedNodes) {
+        if (node.nodeType !== 1 || !node.isConnected) continue;
+        if (node.matches('[data-testid="settings-sidebar"]') || node.querySelector('[data-testid="settings-sidebar"]')) {
+          scheduleMount();
+          return;
+        }
+      }
     }
   });
   observer.observe(document.body, {subtree:true, childList:true});

@@ -423,32 +423,9 @@ export function spinnerOptions() {
   );
 }
 
-const toolStatusTargets = `:is(
-  [data-testid="agent-loading"],
-  :is([data-testid="idle-status-text"], [data-testid="ephemeral-tool-status"],
-    [data-testid="thinking-collapsible-trigger"], [data-testid="tool-group-collapsible"]):has(> .animate-shimmer-text),
-  [data-step-rows] > div.tabular-nums:not([data-testid]):has(> .animate-shimmer-text),
-  [data-testid="worked-for-collapsible"]:has(> [data-agy-live-summary])
-)`;
-
 export function spinnerStyles() {
-  const rules = [
-    `html[data-agy-pure-sidebar][data-agy-spinner]:not([data-agy-spinner="orb"]) ${toolStatusTargets}::before {
-      flex: 0 0 auto;
-      width: auto;
-      height: 20px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background-color: transparent;
-      mask: none;
-      color: var(--agy-ink, currentColor);
-      margin-inline-end: 6px;
-      font: 400 15px/1 "Apple Braille", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-      white-space: pre;
-      letter-spacing: 0;
-    }`
-  ];
+  // Match the live status once in sidebar.css, regardless of the catalog size.
+  const rules = [];
   for (const [id, spec] of Object.entries(spinners)) {
     if (spec.type !== 'unicode') continue;
     const {frames, interval} = spec;
@@ -458,11 +435,10 @@ export function spinnerStyles() {
     stops.push(`100% { content: ${JSON.stringify(frames[count - 1])}; }`);
     const anim = `agy-spinner-${id} ${duration}ms steps(1, end) infinite`;
     rules.push(`@keyframes agy-spinner-${id} { ${stops.join(' ')} }`);
-    rules.push(`html[data-agy-pure-sidebar][data-agy-spinner="${id}"] ${toolStatusTargets}::before { content: ${JSON.stringify(frames[0])}; animation: ${anim}; }`);
+    rules.push(`html[data-agy-spinner="${id}"] { --agy-spinner-frame: ${JSON.stringify(frames[0])}; --agy-spinner-animation: ${anim}; }`);
     rules.push(`.agy-spinner-preview[data-spinner="${id}"]::before { content: ${JSON.stringify(frames[0])}; animation: ${anim}; }`);
   }
   rules.push(`@media (prefers-reduced-motion: reduce) {
-    html[data-agy-pure-sidebar][data-agy-spinner]:not([data-agy-spinner="orb"]) ${toolStatusTargets}::before,
     .agy-spinner-preview::before { animation: none !important; }
   }`);
   return rules.join('\n');

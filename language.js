@@ -36,15 +36,19 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const archiveText = lookup('archiveNotification');
   // The 2.40 tab surface also contains connection UI. Skip only the live terminal.
   const terminalOutput = '[data-testid=terminal-surface],[data-testid=terminal-active]';
+  // Native file previews and diffs render one subtree per line, outside Monaco.
+  // Keep their toolbars and the file tree's header eligible for translation.
+  const fileContent = '.code-line,[data-testid=tab-file-tree-sidebar] [role=treeitem]';
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
+    fileContent,
     '.agy-prompts-button', '.agy-prompts-panel', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '.agy-composer-glow-layer', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *, ${forkToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', terminalOutput,
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
     '[data-testid=ssh-connect-host-option] span.truncate', '[data-testid=ssh-config-file-name][tabindex]'
   ].join(',');
-  const fastExcluded = '.monaco-editor,.cm-editor,.xterm,.agy-composer-glow-layer,[data-testid=sidecar-logs-content],[data-testid=transcript-line-text],[data-testid=user-message-content],[data-agy-plugin-settings],' + terminalOutput;
+  const fastExcluded = '.monaco-editor,.cm-editor,.xterm,.agy-composer-glow-layer,[data-testid=sidecar-logs-content],[data-testid=transcript-line-text],[data-testid=user-message-content],[data-agy-plugin-settings],' + terminalOutput + ',' + fileContent;
   const toastMarkdown = archiveToast + ',' + forkToast;
   const dynamic = [
     '.agy-sidebar-row', '[data-testid=project-header]', '[data-testid=breadcrumb-segment]', '[data-main-content-header] nav a',
@@ -1037,7 +1041,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     const added = new Set();
     for (const record of records) {
       const targetElement = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-      if (!targetElement || targetElement.closest(fastExcluded)) continue;
+      if (!targetElement?.isConnected || targetElement.closest(fastExcluded)) continue;
       if (record.type === 'attributes') {
         const attr = record.attributeName;
         if (!attr) continue;
@@ -1079,7 +1083,16 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
         added.add(n);
       }
     }
-    for (const node of added) if (!added.has(node.parentNode)) visit(node);
+    // A single React commit can add both a panel and nested batches of rows.
+    // Only walk the outermost additions, even when an intermediate parent was reused.
+    outer: for (const node of added) {
+      if (added.size > 1) {
+        for (let parent = node.parentNode; parent; parent = parent.parentNode) {
+          if (added.has(parent)) continue outer;
+        }
+      }
+      visit(node);
+    }
     if (!labelFrame && toolRows.size) {
       for (const state of toolRows.values()) {
         if (!state.label.isConnected) { refreshLabels(false); break; }

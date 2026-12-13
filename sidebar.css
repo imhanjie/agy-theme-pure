@@ -23,18 +23,16 @@
 /* A reply is historical once another turn with an agent response follows it. */
 @media (hover: hover) and (pointer: fine) {
   @scope ([data-testid="autoscroll-viewport"] :has(~ * > * > [data-testid="agent-response"]) > :has(> [data-testid="agent-response"])) {
-    :scope {
-      --agy-reply-actions-opacity: 0;
-      --agy-reply-actions-pointer: none;
-    }
-    :scope:hover:not(:has(> [data-testid="user-message"]:hover)) {
+    /* The pointer can cross several replies during a split. Keep inherited
+       hover state on the toolbar, outside the message and code subtrees. */
+    :scope:hover:not(:has(> [data-testid="user-message"]:hover)) > fieldset [data-testid="cascade-system-message-toolbar"] {
       --agy-reply-actions-opacity: 1;
       --agy-reply-actions-pointer: auto;
     }
     /* The host can insert a live status above the row containing the copy button. */
     :scope > fieldset [data-testid="cascade-system-message-toolbar"] > :has(> * > button[data-tooltip-id^="copy-"]) {
-      opacity: var(--agy-reply-actions-opacity);
-      pointer-events: var(--agy-reply-actions-pointer);
+      opacity: var(--agy-reply-actions-opacity, 0);
+      pointer-events: var(--agy-reply-actions-pointer, none);
       transition: opacity 140ms ease-out;
 
       &:has(:focus-visible, [aria-expanded="true"]) {
@@ -117,6 +115,7 @@
 
   @scope (html[data-agy-pure-sidebar] [data-testid="sidebar-split"] [role="navigation"]) {
     :scope {
+      anchor-name: --agy-sidebar;
       position: relative;
       box-sizing: border-box;
       padding-bottom: 5px;
@@ -526,9 +525,9 @@
   }
 
   /* Position the controls over the open sidebar; the collapsed toolbar uses the host layout. */
-  @scope (html[data-agy-pure-sidebar] .agy-inset-shell:has(> [data-testid="sidebar-split"] > [data-split-sash] [data-testid="sidebar-sash"]) > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"])) {
+  @scope (html[data-agy-pure-sidebar] .agy-inset-shell > .absolute.top-0.left-0:has([data-testid="sidebar-toggle"][aria-expanded="true"])) {
     :scope {
-      width: var(--agy-pure-width);
+      width: anchor-size(--agy-sidebar width, 256px);
       height: 0 !important;
       pointer-events: none;
       padding: 0 !important;
@@ -657,11 +656,11 @@
       --color-sidebar-secondary: var(--agy-selected);
       --color-sidebar-muted: var(--agy-hover);
     }
-    [data-testid="sidebar-split"] > [data-split-sash]:has([data-testid="sidebar-sash"]) + [data-split-fill-edge] > .agy-sheet {
+    [data-testid="sidebar-split"] > [data-split-fill-edge] > .agy-sheet:not([data-sidebar-closed]) {
       border-radius: 12px 0 0 12px;
       overflow: clip;
     }
-    [data-testid="sidebar-split"] > [data-split-sash]:has([data-testid="sidebar-sash"]) + [data-split-fill-edge] > .agy-sheet::after {
+    [data-testid="sidebar-split"] > [data-split-fill-edge] > .agy-sheet:not([data-sidebar-closed])::after {
       content: '';
       position: absolute;
       z-index: 49;
@@ -741,7 +740,7 @@
         > :first-child { padding-top: 0; }
       }
     }
-    :scope:not(:has(> [data-testid="sidebar-split"] > [data-split-sash] [data-testid="sidebar-sash"])) > .absolute.top-0.left-0:has([data-testid="sidebar-search-button"]),
+    :scope > .absolute.top-0.left-0:has([data-testid="sidebar-toggle"][aria-expanded="false"]),
     :scope > .absolute.right-0:has([data-testid="toggle-aux-sidebar"]) {
       height: var(--agy-titlebar-height) !important;
     }
@@ -787,6 +786,11 @@
       }
       [data-side-panel-strip]::before { content: none !important; }
       [data-side-panel-body] { margin: 0; border-radius: 0; }
+      /* Match the native file viewport (40px tab strip plus the card gap).
+         A taller virtual list can mount another row mid-transition on rewrap. */
+      [data-side-panel-body] .file-viewer-root {
+        height: calc(100% - max(0px, 40px + var(--card-gap) - var(--agy-titlebar-height)));
+      }
       [data-side-panel-body]::after { box-shadow: none; }
       [data-testid="side-panel-sash"] {
         --sash-line-top: 0px;
@@ -807,7 +811,7 @@
       --shell-canvas: var(--agy-canvas);
     }
     /* Keep the host's window-control clearance when the sidebar is collapsed. */
-    [data-testid="sidebar-split"]:has(> [data-split-sash] [data-testid="sidebar-sash"])
+    .agy-sheet[data-sheet-inset]:not([data-sidebar-closed])
       [data-main-content-header] .agy-layout-vars:has(nav [data-testid="breadcrumb-segment"]) {
       padding-left: 8px !important;
     }
@@ -1116,6 +1120,22 @@
     transform: translateY(-0.75px);
     mask: var(--agy-planning-orb) left center / 14400% 100% no-repeat;
     animation: agy-planning-orb 5.71s steps(144, jump-none) infinite;
+  }
+  :scope:where(html[data-agy-spinner]:not([data-agy-spinner="orb"]) *)::before {
+    content: var(--agy-spinner-frame);
+    animation: var(--agy-spinner-animation);
+    flex: 0 0 auto;
+    width: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    mask: none;
+    color: var(--agy-ink, currentColor);
+    margin-inline-end: 6px;
+    font: 400 15px/1 "Apple Braille", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    white-space: pre;
+    letter-spacing: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     :scope::before { animation: none; }

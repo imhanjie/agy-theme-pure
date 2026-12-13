@@ -39,15 +39,6 @@ function mountSidebar(css, version, localize, installPrompts) {
     globalThis.__agyPureSidebar = {nav, version, remove: removeTheme};
     return version;
   }
-  const widthHost = nav.closest('.agy-inset-shell') || root;
-  let lastWidth;
-  const observer = new ResizeObserver(([entry]) => {
-    const width = entry.borderBoxSize[0]?.inlineSize ?? nav.offsetWidth;
-    if (width === lastWidth) return;
-    lastWidth = width;
-    widthHost.style.setProperty('--agy-pure-width', width + 'px');
-  });
-  observer.observe(nav);
   const wideViewport = matchMedia('(min-width: 760px)');
 
   // Animate only the title under the pointer (or keyboard focus). Its available
@@ -914,28 +905,54 @@ function mountSidebar(css, version, localize, installPrompts) {
   const railSelector = '[data-testid="conversation-navigator"]';
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let cachedRails = [];
+  // Read visibility after layout. Polling geometry from the loader or the audio
+  // timer can force the workbench to finish layout in the middle of a panel split.
+  const railSizes = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) {
+      const entry = cachedRails.find(item => item.rail === target || item.ol === target);
+      if (!entry) continue;
+      if (target === entry.rail) entry.visible = contentRect.width > 0 && contentRect.height > 0;
+      entry.measured = false;
+    }
+  });
   let audioSyncCounter = 0;
   let audioTickTimer = 0;
   function currentThemeKey() {
     return `${root.dataset.agyPalette || ''}|${root.className}`;
   }
   function destroyRailCanvas(entry) {
-    entry.rail?.removeAttribute('data-agy-audio-canvas');
+    railSizes.unobserve(entry.rail);
+    if (entry.ol) railSizes.unobserve(entry.ol);
+    entry.rail.removeAttribute('data-agy-audio-canvas');
     entry.canvas?.remove();
     entry.canvas = null;
     entry.ctx = null;
     entry.active = false;
   }
   function measureRail(entry) {
-    const {rail, ticks} = entry;
-    const ol = rail.querySelector('ol');
-    if (!ol || !ticks.length) return false;
+    const {rail, ticks, ol} = entry;
+    if (!ol?.isConnected || !ticks.length) return false;
     const railRect = rail.getBoundingClientRect();
     const olRect = ol.getBoundingClientRect();
     if (!olRect.height) return false;
     const topOff = Math.floor(olRect.top - railRect.top);
     const height = Math.ceil(olRect.height) + 4;
     const dpr = window.devicePixelRatio || 1;
+    const ys = entry.ys;
+    let currentIndex = -1;
+    let normalColor = '';
+    let currentColor = '';
+    for (let i = 0; i < ticks.length; i++) {
+      const tick = ticks[i];
+      ys[i] = tick.getBoundingClientRect().top - railRect.top - topOff;
+      const isCurrent = tick.parentElement?.getAttribute('aria-current') === 'true';
+      if (isCurrent) {
+        currentIndex = i;
+        if (!currentColor) currentColor = getComputedStyle(tick).backgroundColor;
+      } else if (!normalColor) {
+        normalColor = getComputedStyle(tick).backgroundColor;
+      }
+    }
     let canvas = entry.canvas;
     if (!canvas || !canvas.isConnected) {
       canvas = document.createElement('canvas');
@@ -957,26 +974,9 @@ function mountSidebar(css, version, localize, installPrompts) {
       canvas.style.top = `${topOff}px`;
       entry.topOff = topOff;
     }
-    const ys = entry.ys;
-    let currentIndex = -1;
-    let normalColor = '';
-    let currentColor = '';
-    for (let i = 0; i < ticks.length; i++) {
-      const tick = ticks[i];
-      ys[i] = tick.getBoundingClientRect().top - railRect.top - topOff;
-      const isCurrent = tick.parentElement?.getAttribute('aria-current') === 'true';
-      if (isCurrent) {
-        currentIndex = i;
-        if (!currentColor) currentColor = getComputedStyle(tick).backgroundColor;
-      } else if (!normalColor) {
-        normalColor = getComputedStyle(tick).backgroundColor;
-      }
-    }
     entry.currentIndex = currentIndex;
     entry.normalColor = normalColor || currentColor || 'rgba(128,128,128,0.5)';
     entry.currentColor = currentColor;
-    entry.olHeight = ol.offsetHeight;
-    entry.olTop = ol.offsetTop;
     entry.themeKey = currentThemeKey();
     entry.measured = true;
     return true;
@@ -986,8 +986,9 @@ function mountSidebar(css, version, localize, installPrompts) {
     const seen = new Set();
     for (const rail of document.querySelectorAll(railSelector)) {
       const existing = cachedRails.find(entry => entry.rail === rail);
+      const ol = rail.querySelector('ol');
       const ticks = Array.from(rail.querySelectorAll('li > button > span[aria-hidden]'));
-      if (existing && existing.ticks.length === ticks.length && existing.ticks.every((t, i) => t === ticks[i])) {
+      if (existing && existing.ol === ol && existing.ticks.length === ticks.length && existing.ticks.every((t, i) => t === ticks[i])) {
         seen.add(existing);
         next.push(existing);
       } else {
@@ -995,13 +996,15 @@ function mountSidebar(css, version, localize, installPrompts) {
           destroyRailCanvas(existing);
           seen.add(existing);
         }
+        railSizes.observe(rail);
+        if (ol) railSizes.observe(ol);
         next.push({
-          rail, ticks,
+          rail, ol, ticks, visible: existing?.visible ?? false,
           targets: new Float32Array(ticks.length),
           current: new Float32Array(ticks.length),
           ys: new Float32Array(ticks.length),
           canvas: null, ctx: null,
-          height: 0, topOff: -1, dpr: 0, olHeight: -1, olTop: -1,
+          height: 0, topOff: -1, dpr: 0,
           currentIndex: -1, normalColor: '', currentColor: '',
           themeKey: '', measured: false, active: false
         });
@@ -1015,7 +1018,7 @@ function mountSidebar(css, version, localize, installPrompts) {
   }
   function wantsAudio() {
     if (!root.hasAttribute('data-agy-audio-visualizer') || document.hidden || reducedMotion.matches) return false;
-    return refreshRails().some(({rail, ticks}) => ticks.length > 0 && rail.getClientRects().length > 0);
+    return refreshRails().some(({visible, ticks}) => visible && ticks.length > 0);
   }
   function renderAudioStep() {
     audioTickTimer = 0;
@@ -1062,9 +1065,8 @@ function mountSidebar(css, version, localize, installPrompts) {
       }
       keepRunning = true;
       if (rail.matches(':hover, :focus-within')) continue;
-      const ol = rail.querySelector('ol');
-      if (!entry.measured || !entry.canvas?.isConnected || entry.themeKey !== themeKey ||
-          (ol && (ol.offsetHeight !== entry.olHeight || ol.offsetTop !== entry.olTop))) {
+      if (!entry.visible) continue;
+      if (!entry.measured || !entry.canvas?.isConnected || entry.themeKey !== themeKey || entry.dpr !== window.devicePixelRatio) {
         if (!measureRail(entry)) continue;
         changed = true;
       } else {
@@ -1159,7 +1161,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     nav, version, wantsAudio, audioFrame, usageRequest: usageUI.usageRequest, setCacheUsage: usageUI.receive,
     get turnSpacing() { return wideViewport.matches ? 10 : 0; },
     remove() {
-      observer.disconnect();
+      railSizes.disconnect();
       for (const event of titleEvents) nav.removeEventListener(event, queueTitle);
       audioFrame(null);
       titleMotion.removeEventListener('change', queueTitle);
@@ -1178,8 +1180,6 @@ function mountSidebar(css, version, localize, installPrompts) {
       usageUI.remove();
       footer.remove();
       projectStyle.remove();
-      widthHost.style.removeProperty('--agy-pure-width');
-      root.style.removeProperty('--agy-pure-width');
       removeTheme();
     }
   };
