@@ -160,8 +160,8 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     page.hidden = true;
     page.setAttribute('aria-labelledby', 'agy-plugin-settings-heading');
     page.innerHTML = `<div class="mx-auto w-full max-w-2xl">
-      <h2 id="agy-plugin-settings-heading" tabindex="-1"></h2>
-      <div class="agy-setting"><div><label for="agy-enable-pure"></label><div id="agy-reload-hint"></div></div>
+      <h2 id="agy-plugin-settings-heading" class="text-2xl font-semibold" tabindex="-1"></h2>
+      <div class="agy-setting"><div><label for="agy-enable-pure"></label><div id="agy-reload-hint" class="text-sm text-muted-foreground"></div></div>
         <input id="agy-enable-pure" type="checkbox" role="switch" aria-describedby="agy-reload-hint"></div>
       <div class="agy-setting"><label for="agy-interface-language"></label>
         <select id="agy-interface-language">
@@ -193,7 +193,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
       <div class="agy-setting"><label for="agy-quota-style"></label>
         <select id="agy-quota-style"><option value="ticks"></option><option value="line"></option></select></div>
       <div class="agy-setting"><div><label for="agy-audio-visualizer"></label>
-        <div id="agy-audio-hint" role="status"></div></div>
+        <div id="agy-audio-hint" class="text-sm text-muted-foreground" role="status"></div></div>
         <input id="agy-audio-visualizer" type="checkbox" role="switch" aria-describedby="agy-audio-hint"></div>
       <div class="agy-setting"><span>GitHub</span>
         <a href="https://github.com/imhanjie/agy-theme-pure" target="_blank" rel="noopener noreferrer">github.com/imhanjie/agy-theme-pure</a></div>
@@ -211,11 +211,11 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
       [data-testid="settings-sidebar"][data-agy-settings-active] [data-testid^="settings-nav-item-"].bg-sidebar-secondary { background: transparent; }
       [data-agy-plugin-settings] button[aria-current="page"] { background: var(--sidebar-secondary); color: var(--foreground); }
       #agy-plugin-settings-page { box-sizing: border-box; height: 100%; width: 100%; overflow: auto; padding: 2rem clamp(1rem, 4vw, 3rem); }
-      #agy-plugin-settings-heading { margin: 0 0 1rem; font-size: 1.25rem; font-weight: 600; outline: none; }
+      #agy-plugin-settings-heading { margin: 0 0 1rem; outline: none; }
       .agy-setting { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; border-bottom: 1px solid var(--border); }
       .agy-setting[hidden] { display: none; }
       .agy-setting a { color: var(--link, currentColor); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: .15em; }
-      #agy-reload-hint, #agy-audio-hint { font-size: .85em; color: var(--muted-foreground); margin: .2rem 0 .4rem; }
+      #agy-reload-hint, #agy-audio-hint { margin: .2rem 0 .4rem; }
       .agy-update-actions { display: flex; align-items: center; gap: .75rem; }
       .agy-update-actions button { padding: .3rem .65rem; border: 1px solid var(--border); border-radius: .5rem; cursor: pointer; }
       .agy-update-actions button:disabled { opacity: .6; cursor: default; }

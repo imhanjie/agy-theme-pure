@@ -13,14 +13,30 @@ function mountSidebar(css, version, localize, installPrompts) {
   style.textContent = css;
   document.head.append(style);
   root.setAttribute('data-agy-pure-sidebar', /^Win/.test(navigator.platform) ? 'windows' : '');
+  // The host uses this attribute for Google Sans weights and variation axes as
+  // well as the font family. Leave the saved typeface preference untouched.
+  const body = document.body;
+  let savedFont;
+  function useSystemFont() {
+    const font = body.dataset.agyFont;
+    if (font !== 'google-sans' && font !== 'inter') return;
+    savedFont = font;
+    body.dataset.agyFont = 'system';
+  }
+  useSystemFont();
+  const fontObserver = new MutationObserver(useSystemFont);
+  fontObserver.observe(body, {attributes: true, attributeFilter: ['data-agy-font']});
   const removePrompts = installPrompts(t);
+  function removeTheme() {
+    fontObserver.disconnect();
+    if (savedFont && body.dataset.agyFont === 'system') body.dataset.agyFont = savedFont;
+    removePrompts();
+    style.remove();
+    root.removeAttribute('data-agy-pure-sidebar');
+    delete globalThis.__agyPureSidebar;
+  }
   if (!nav) {
-    globalThis.__agyPureSidebar = {nav, version, remove() {
-      removePrompts();
-      style.remove();
-      root.removeAttribute('data-agy-pure-sidebar');
-      delete globalThis.__agyPureSidebar;
-    }};
+    globalThis.__agyPureSidebar = {nav, version, remove: removeTheme};
     return version;
   }
   const widthHost = nav.closest('.agy-inset-shell') || root;
@@ -196,6 +212,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     button.className = 'agy-account-button';
     const panel = document.createElement('div');
     panel.id = 'agy-account-popover';
+    panel.className = 'text-foreground';
     panel.popover = 'auto';
     panel.setAttribute('role', 'dialog');
     button.popoverTargetElement = panel;
@@ -203,8 +220,8 @@ function mountSidebar(css, version, localize, installPrompts) {
     panel.innerHTML = `<div class="agy-account-profile">
       <span class="agy-avatar"></span>
       <div class="agy-account-details">
-        <span class="agy-account-name"></span>
-        <span class="agy-account-email" data-agy-account-identity></span>
+        <span class="agy-account-name font-medium"></span>
+        <span class="agy-account-email text-sm text-muted-foreground" data-agy-account-identity></span>
       </div>
     </div>
     <button type="button" class="agy-account-settings" data-action="theme-settings" autofocus>
@@ -293,7 +310,7 @@ function mountSidebar(css, version, localize, installPrompts) {
   syncQuota();
   function installQuota() {
     const button = document.createElement('button');
-    button.className = 'agy-quota-button';
+    button.className = 'agy-quota-button text-xs text-muted-foreground';
     button.type = 'button';
     button.setAttribute('aria-haspopup', 'dialog');
     // Match the workbench model picker, including its no-referrer policy.
@@ -313,13 +330,14 @@ function mountSidebar(css, version, localize, installPrompts) {
       const name = document.createElement('span');
       const amount = document.createElement('span');
       group.className = 'agy-quota-period';
-      amount.className = 'agy-quota-percent';
+      amount.className = 'text-foreground';
       group.append(name, amount);
       button.append(group);
       return {key, label, group, name, amount};
     });
     const panel = document.createElement('div');
     panel.id = 'agy-quota-panel';
+    panel.className = 'text-foreground';
     panel.popover = 'auto';
     panel.setAttribute('role', 'dialog');
     button.popoverTargetElement = panel;
@@ -342,7 +360,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     function updatePeriodTimes() {
       const active = !document.hidden && button.matches(':hover, :focus-visible');
       const now = Date.now();
-      for (const {name, label, resetAt, amount} of periods) {
+      for (const {name, label, resetAt} of periods) {
         const remaining = resetAt - now;
         const counting = active && Number.isFinite(remaining) && remaining > 0;
         let text = t(label);
@@ -354,8 +372,6 @@ function mountSidebar(css, version, localize, installPrompts) {
           else if (hours) text = hours + t('quota.hourUnit') + (minutes % 60 ? minutes % 60 + t('quota.minuteUnit') : '');
           else text = minutes + t('quota.minuteUnit');
         }
-        if (counting) name.dataset.countdown = text.length + amount.textContent.length >= 10 ? 'long' : '';
-        else name.removeAttribute('data-countdown');
         if (name.textContent !== text) name.textContent = text;
       }
     }
@@ -378,6 +394,7 @@ function mountSidebar(css, version, localize, installPrompts) {
         const groupName = (isGemini && t('quota.gemini')) || (isClaude && t('quota.claudeGpt')) ||
           group.displayName || t('quota.model');
         const groupTitle = document.createElement('h3');
+        groupTitle.className = 'font-medium';
         groupTitle.textContent = groupName;
         if (isGemini || isClaude) {
           const icon = document.createElement('span');
@@ -396,10 +413,11 @@ function mountSidebar(css, version, localize, installPrompts) {
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
           const percent = valid ? Math.round(fraction * 100) : null;
           const row = document.createElement('div');
-          row.className = 'agy-quota-row';
+          row.className = 'agy-quota-row text-compact tabular-nums';
           row.dataset.window = bucket.window;
           const label = document.createElement('span'), amount = document.createElement('span');
           label.textContent = windowName;
+          label.className = 'text-muted-foreground';
           row.append(label, amount);
           if (valid) {
             const remaining = t('quota.remaining', {percent});
@@ -492,17 +510,18 @@ function mountSidebar(css, version, localize, installPrompts) {
 
   function createContextCard() {
     const panel = document.createElement('section');
-    panel.className = 'agy-context-card';
+    panel.className = 'agy-context-card text-compact text-foreground tabular-nums';
     panel.popover = 'auto';
     panel.id = 'agy-context-' + crypto.randomUUID();
     panel.setAttribute('role', 'dialog');
     document.body.append(panel);
     const heading = document.createElement('h3');
+    heading.className = 'font-medium';
     panel.append(heading);
     function detail(parent = panel, className = 'agy-usage-detail') {
       const row = document.createElement('div');
       row.className = className;
-      row.innerHTML = '<span></span><span></span>';
+      row.innerHTML = '<span class="text-muted-foreground"></span><span></span>';
       parent.append(row);
       return (name, value) => {
         row.firstChild.textContent = name;
@@ -513,7 +532,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     function metric() {
       const row = document.createElement('div');
       row.className = 'agy-usage-metric';
-      row.innerHTML = '<div><span></span><strong></strong></div><progress max="100" value="0"></progress>';
+      row.innerHTML = '<div><span class="text-muted-foreground"></span><strong></strong></div><progress max="100" value="0"></progress>';
       const [label, amount] = row.firstChild.children;
       const bar = row.lastChild;
       panel.append(row);
@@ -545,7 +564,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     }
     const context = metric();
     const breakdown = document.createElement('details');
-    breakdown.className = 'agy-context-breakdown';
+    breakdown.className = 'agy-context-breakdown text-sm';
     breakdown.innerHTML = '<summary><span></span><span></span></summary><table><thead><tr><th scope="col"></th><th scope="col"></th><th scope="col"></th></tr></thead><tbody></tbody></table>';
     panel.append(breakdown);
     const [summary, table] = breakdown.children;
@@ -574,6 +593,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     const answerSection = document.createElement('section');
     answerSection.className = 'agy-last-answer';
     const answerTitle = document.createElement('h4');
+    answerTitle.className = 'font-medium';
     answerSection.append(answerTitle);
     panel.append(answerSection);
     const outputRow = detail(answerSection), speedRow = detail(answerSection), firstTokenRow = detail(answerSection);
@@ -885,7 +905,6 @@ function mountSidebar(css, version, localize, installPrompts) {
         ${navSelector}:not(:has(.agy-sidebar-row[data-selected="true"]))
         [data-sidebar-section-drop-id="${CSS.escape(project)}"] [data-testid="project-header"] {
           background-color: var(--agy-selected) !important;
-          color: var(--agy-ink) !important;
         }
       }` : '';
     }
@@ -1159,12 +1178,9 @@ function mountSidebar(css, version, localize, installPrompts) {
       usageUI.remove();
       footer.remove();
       projectStyle.remove();
-      removePrompts();
-      style.remove();
-      root.removeAttribute('data-agy-pure-sidebar');
       widthHost.style.removeProperty('--agy-pure-width');
       root.style.removeProperty('--agy-pure-width');
-      delete globalThis.__agyPureSidebar;
+      removeTheme();
     }
   };
   return version;

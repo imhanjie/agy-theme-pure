@@ -7,7 +7,7 @@ function installPrompts(t) {
   const carets = new WeakMap();
   let active, items, pending, timeout;
   const panel = document.createElement('section');
-  panel.className = 'agy-prompts-panel no-focus-ring';
+  panel.className = 'agy-prompts-panel no-focus-ring text-compact text-foreground';
   panel.id = 'agy-saved-prompts';
   panel.popover = 'auto';
   panel.tabIndex = -1;
@@ -140,7 +140,7 @@ function installPrompts(t) {
     rows.className = 'agy-prompt-list';
     panel.append(rows);
     const tip = document.createElement('aside');
-    tip.className = 'agy-prompt-tooltip';
+    tip.className = 'agy-prompt-tooltip text-foreground';
     tip.popover = 'manual';
     tip.setAttribute('role', 'tooltip');
     rows.append(tip);
