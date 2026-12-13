@@ -38,7 +38,7 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
   const terminalOutput = '[data-testid=terminal-surface],[data-testid=terminal-active]';
   const excluded = [
     'script', 'style', 'svg', 'code', 'pre', 'kbd', 'samp', 'iframe',
-    '.agy-prompts-button', '.agy-prompts-panel', '.agy-pure-home', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '.agy-composer-glow-layer', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
+    '.agy-prompts-button', '.agy-prompts-panel', '.agy-account-button', '#agy-account-popover', '[data-agy-plugin-settings]', '.agy-context-card', '.agy-composer-glow-layer', '[data-agy-account-identity]', '.agy-avatar', '.agy-quota-button', '#agy-quota-panel', '.monaco-editor', '.cm-editor', '.xterm',
     `:is(.prose,.markdown-body):not(${archiveToast} *, ${forkToast} *)`,
     '[data-testid=user-message-content]', '[data-testid=sidecar-logs-content]', terminalOutput,
     '[data-testid=transcript-line-text]', '[data-testid=background-task-command]', '[data-testid=ssh-host-project-item]',
@@ -678,6 +678,18 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     }
     if (word === 'conversations' && el.closest('[data-testid=section-header][data-section-id=standalone] h2'))
       return common.get('recent conversations');
+    // Location groups reuse project headers. Only translate the built-in locations.
+    if (!attr && word === 'this computer' && el.closest('[data-sidebar-section-drop-id="location-local"] [data-testid=project-header]'))
+      return common.get(word);
+    if (!attr && word === 'remote' && el.closest('[data-sidebar-section-drop-id="location-cloud"] [data-testid=project-header]'))
+      return common.get(word);
+    // Status groups can appear as section headings or collapsible project-style rows.
+    if (!attr && /^(?:idle|needs input|unread|running|in progress|blocked)$/.test(word) &&
+        el.closest('[data-testid=section-header][data-section-id^="status-"] h2, [data-sidebar-section-drop-id^="status-"] [data-testid=project-header]')) {
+      if (word === 'idle') return t('Idle');
+      if (word === 'needs input') return t('Needs Input');
+      return word === 'unread' ? menuWords.get(word) : common.get(word);
+    }
     const sideQuestionName = el.closest('[data-testid=side-question-tab-header-name]');
     if (sideQuestionName) {
       const prefix = 'Edit side question title: ';
@@ -709,7 +721,9 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
       if (age) return age;
     }
     if (word === 'working' && el.closest(liveStatus)) return t('Working');
-    if (word === 'new' && el.closest('[data-testid=model-selector-panel]')) return 'New';
+    if (word === 'new' && el.closest('[data-testid=model-selector-panel]'))
+      return !attr && el.closest('.rounded-full[data-tooltip-id]') ? t('New') : undefined;
+    if (word === 'upgrade' && el.closest('[data-testid=model-selector-plan-footer]')) return settings.get(word);
     const reviewed = interactionText(el, node, attr, source, word);
     if (reviewed !== undefined) return reviewed ?? undefined;
     if (/^\d+[smhdw]$/.test(word) && el.closest('.agy-row-status')) {

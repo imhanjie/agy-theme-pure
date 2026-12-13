@@ -524,7 +524,7 @@ try {
           if (state.hasCatalog) session.markCatalog(state.preference?.locale);
           else if (state.preference?.locale) session.dropCatalog(state.preference.locale);
           const needsSync = state.preference?.time < preference.time || (state.preference?.time === preference.time &&
-            ['enabled', 'locale', 'palette', 'spinner', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
+            ['enabled', 'locale', 'palette', 'spinner', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'quotaStyle', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
           const targetLocale = preference.locale;
           if (targetLocale !== 'en' && (!state.hasCatalog || (needsSync && state.preference?.locale !== targetLocale))) {
             await session.ensureCatalog(targetLocale, assets);

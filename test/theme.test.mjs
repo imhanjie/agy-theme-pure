@@ -61,13 +61,13 @@ test('first launch uses only the first macOS language, with English as the fallb
 
 test('legacy preferences keep the language and use the current appearance defaults', () => {
   assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', enabled: true, palette: 'classic', spinner: 'orb', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, audioVisualizer: false, autoCheckUpdates: true, time: 9
+    locale: 'en', enabled: true, palette: 'classic', spinner: 'orb', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, quotaStyle: 'ticks', audioVisualizer: false, autoCheckUpdates: true, time: 9
   });
   assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
   const classic = {locale: 'zh-CN', enabled: true, palette: 'classic', spinner: 'orb', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
-  assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true});
-  assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true});
-  assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false});
+  assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true, quotaStyle: 'ticks'});
+  assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true, quotaStyle: 'ticks'});
+  assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false, quotaStyle: 'ticks'});
   assert.deepEqual(normalizePreference({...classic, showOverviewUsage: false}), normalizePreference(classic));
   assert.equal(normalizePreference({...classic, showGeminiQuota: 'false'}), null);
   assert.equal(normalizePreference({...classic, showContextUsage: 'false'}), null);
@@ -79,6 +79,15 @@ test('legacy preferences keep the language and use the current appearance defaul
   assert.equal(normalizePreference({...classic, palette: 'sage'}).palette, 'sage');
   assert.equal(normalizePreference({...classic, spinner: 'unknown'}), null);
   assert.equal(normalizePreference({...classic, spinner: 'helix'}).spinner, 'helix');
+});
+
+test('quota progress defaults to ticks and preserves the selected style when hidden', () => {
+  const pref = {locale: 'zh-CN', time: 1};
+  assert.equal(normalizePreference(pref).quotaStyle, 'ticks');
+  const hidden = normalizePreference({...pref, showGeminiQuota: false, quotaStyle: 'line'});
+  assert.equal(normalizePreference({...hidden, showGeminiQuota: true}).quotaStyle, 'line');
+  for (const quotaStyle of ['unknown', false, null])
+    assert.equal(normalizePreference({...pref, quotaStyle}), null);
 });
 
 test('spinner catalog includes the default orb and all 18 unicode-animations styles', () => {

@@ -30,13 +30,14 @@ export function normalizePreference(value, catalog = palettes) {
     'snake', 'sparkle', 'cascade', 'columns', 'orbit', 'breathe', 'waverows',
     'checkerboard', 'helix', 'fillsweep', 'diagswipe'
   ];
-  const {enabled = true, translationEnabled = true, palette = 'classic', spinner = 'orb', smoothing = true, composerGlow = true, showContextUsage = true, showGeminiQuota = true, audioVisualizer = false, autoCheckUpdates = true} = value;
+  const {enabled = true, translationEnabled = true, palette = 'classic', spinner = 'orb', smoothing = true, composerGlow = true, showContextUsage = true, showGeminiQuota = true, quotaStyle = 'ticks', audioVisualizer = false, autoCheckUpdates = true} = value;
   if (typeof enabled !== 'boolean' || typeof translationEnabled !== 'boolean' ||
       typeof palette !== 'string' || !Object.hasOwn(catalog, palette) ||
       typeof spinner !== 'string' || !validSpinners.includes(spinner) ||
       typeof smoothing !== 'boolean' || typeof composerGlow !== 'boolean' ||
       typeof showContextUsage !== 'boolean' || typeof showGeminiQuota !== 'boolean' ||
+      !['ticks', 'line'].includes(quotaStyle) ||
       typeof audioVisualizer !== 'boolean' || typeof autoCheckUpdates !== 'boolean') return null;
   // Migrate an explicitly disabled translator to the original English interface.
-  return {locale: translationEnabled ? value.locale : 'en', enabled, palette, spinner, smoothing, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer, autoCheckUpdates, time: value.time};
+  return {locale: translationEnabled ? value.locale : 'en', enabled, palette, spinner, smoothing, composerGlow, showContextUsage, showGeminiQuota, quotaStyle, audioVisualizer, autoCheckUpdates, time: value.time};
 }

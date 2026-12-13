@@ -173,38 +173,9 @@ function mountSidebar(css, version, localize, installPrompts) {
   }
   foldMotion.addEventListener('change', clearProjectMotion);
 
-  const home = document.createElement('a');
-  home.className = 'agy-pure-home';
-  function renderHome() {
-    home.title = t('home.tooltip');
-    home.setAttribute('aria-label', t('home.label'));
-  }
-  renderHome();
-  function isChatLocation(url) {
-    return url.origin === location.origin && url.searchParams.get('settingsOpen') !== 'true' &&
-      (url.pathname === '/' || /^\/(c|battle|forked)\//.test(url.pathname));
-  }
-  const lastChatKey = 'agy-pure:last-chat';
-  const savedChat = sessionStorage.getItem(lastChatKey);
-  // A first install may find the user on a tools page with a chat already in this window's history.
-  const recentChat = savedChat || window.navigation?.entries()
-    .slice(0, window.navigation.currentEntry.index + 1).reverse()
-    .find(entry => entry.url && isChatLocation(new URL(entry.url)))?.url;
-  const initialChat = new URL(recentChat || '/', location.origin);
-  home.href = isChatLocation(initialChat) ? initialChat.href : '/';
-  home.addEventListener('click', event => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (isChatLocation(new URL(location.href))) {
-      event.preventDefault();
-      return;
-    }
-    const router = window.__TSR_ROUTER__;
-    if (typeof router?.navigate === 'function') {
-      event.preventDefault();
-      router.navigate({ href: home.pathname + home.search + home.hash });
-    }
-  });
-  nav.firstElementChild.after(home);
+  const footer = document.createElement('div');
+  footer.className = 'agy-sidebar-footer';
+  nav.append(footer);
 
   // Reuse the providers behind Settings > Account and the native View Usage menu.
   const fiberKey = Object.keys(nav).find(key => key.startsWith('__reactFiber$'));
@@ -274,7 +245,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       if (label === previousName && address === previousEmail && photo === previousPhoto && previousLocale === root.lang) return;
       previousLocale = root.lang;
       button.title = t('account.title');
-      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-label', label ? label + ', ' + button.title : button.title);
       panel.setAttribute('aria-label', button.title);
       settingsLabel.textContent = t('account.settings');
       themeSettingsLabel.textContent = t('account.themeSettings');
@@ -302,11 +273,11 @@ function mountSidebar(css, version, localize, installPrompts) {
     }
     renderAccount();
     const unsubscribe = store.subscribe(renderAccount);
-    home.after(button, panel);
+    footer.append(button, panel);
     return {render: renderAccount, remove() { unsubscribe(); panel.remove(); button.remove(); }};
   }
   const accountMenu = installAccountMenu();
-  const navLanguage = new MutationObserver(() => { renderHome(); accountMenu?.render(); });
+  const navLanguage = new MutationObserver(() => accountMenu?.render());
   navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
   let removeQuota;
   function syncQuota() {
@@ -325,27 +296,34 @@ function mountSidebar(css, version, localize, installPrompts) {
     button.className = 'agy-quota-button';
     button.type = 'button';
     button.setAttribute('aria-haspopup', 'dialog');
-    const windows = [
+    // Match the workbench model picker, including its no-referrer policy.
+    const icon = document.createElement('img');
+    icon.alt = '';
+    icon.width = icon.height = 14;
+    icon.draggable = false;
+    icon.referrerPolicy = 'no-referrer';
+    icon.addEventListener('error', () => icon.remove(), {once:true});
+    icon.src = 'https://www.gstatic.com/antigravity/logos/gemini-model-icon.png';
+    button.append(icon);
+    const periods = [
       {key:'5h', label:'quota.fiveHours'},
       {key:'weekly', label:'quota.weekly'}
-    ];
-    button.innerHTML = `<svg class="agy-quota-gauge" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <defs><linearGradient id="agy-weekly-level" x1="0" y1="1" x2="0" y2="0">
-        <stop class="agy-quota-ink"/><stop class="agy-quota-paper"/>
-      </linearGradient></defs>
-      <circle class="agy-quota-outline" cx="12" cy="12" r="11"/>
-      <circle class="agy-quota-progress" cx="12" cy="12" r="11" pathLength="100" transform="rotate(-90 12 12)"/>
-      <path class="agy-quota-diamond" fill="url(#agy-weekly-level)"
-        d="M11 7.8q1-1 2 0l3.2 3.2q1 1 0 2L13 16.2q-1 1-2 0L7.8 13q-1-1 0-2Z"/>
-    </svg>`;
-    const progress = button.querySelector('.agy-quota-progress');
-    const stops = button.querySelectorAll('#agy-weekly-level stop');
+    ].map(({key, label}) => {
+      const group = document.createElement('span');
+      const name = document.createElement('span');
+      const amount = document.createElement('span');
+      group.className = 'agy-quota-period';
+      amount.className = 'agy-quota-percent';
+      group.append(name, amount);
+      button.append(group);
+      return {key, label, group, name, amount};
+    });
     const panel = document.createElement('div');
     panel.id = 'agy-quota-panel';
     panel.popover = 'auto';
     panel.setAttribute('role', 'dialog');
     button.popoverTargetElement = panel;
-    nav.append(button, panel);
+    footer.append(button, panel);
 
     let groups = [], pending = false, generation = 0, lastRead = 0;
     const quotaFormatters = new Map();
@@ -361,6 +339,28 @@ function mountSidebar(css, version, localize, installPrompts) {
     const account = () => store?.getState().userStatus?.email;
     let previousUser = store?.getState().userStatus;
     let owner = account();
+    function updatePeriodTimes() {
+      const active = !document.hidden && button.matches(':hover, :focus-visible');
+      const now = Date.now();
+      for (const {name, label, resetAt, amount} of periods) {
+        const remaining = resetAt - now;
+        const counting = active && Number.isFinite(remaining) && remaining > 0;
+        let text = t(label);
+        if (counting) {
+          const minutes = Math.ceil(remaining / 60000);
+          const hours = Math.floor(minutes / 60);
+          const days = Math.floor(hours / 24);
+          if (days) text = days + t('quota.dayUnit') + (hours % 24 ? hours % 24 + t('quota.hourUnit') : '');
+          else if (hours) text = hours + t('quota.hourUnit') + (minutes % 60 ? minutes % 60 + t('quota.minuteUnit') : '');
+          else text = minutes + t('quota.minuteUnit');
+        }
+        if (counting) name.dataset.countdown = text.length + amount.textContent.length >= 10 ? 'long' : '';
+        else name.removeAttribute('data-countdown');
+        if (name.textContent !== text) name.textContent = text;
+      }
+    }
+    for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) button.addEventListener(event, updatePeriodTimes);
+    document.addEventListener('visibilitychange', updatePeriodTimes);
     function render() {
       const localized = root.lang.startsWith('zh') || root.lang === 'ja' || root.lang === 'ko';
       const title = t('quota.title');
@@ -395,7 +395,6 @@ function mountSidebar(css, version, localize, installPrompts) {
           const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
           const percent = valid ? Math.round(fraction * 100) : null;
-          if (isGemini && valid) geminiQuota.set(bucket.window, fraction);
           const row = document.createElement('div');
           row.className = 'agy-quota-row';
           row.dataset.window = bucket.window;
@@ -406,6 +405,7 @@ function mountSidebar(css, version, localize, installPrompts) {
             const remaining = t('quota.remaining', {percent});
             let detail = '';
             const ms = Number(bucket.resetTime?.seconds) * 1000;
+            if (isGemini) geminiQuota.set(bucket.window, {fraction, resetAt: ms});
             if (fraction === 1) detail = t('quota.available');
             else if (Number.isFinite(ms) && ms > 0) {
               const weekly = bucket.window === 'weekly';
@@ -438,22 +438,17 @@ function mountSidebar(css, version, localize, installPrompts) {
         panel.append(empty);
       }
       const lines = [t('quota.remainingGemini')];
-      for (const period of windows) {
-        const fraction = geminiQuota.get(period.key);
-        const level = fraction ?? 0;
-        if (period.key === '5h') {
-          progress.style.strokeDasharray = level * 100 + ' 100';
-          progress.style.visibility = level > 0 ? 'visible' : 'hidden';
-          button.toggleAttribute('data-hour-unknown', fraction === undefined);
-        } else {
-          for (const stop of stops) stop.setAttribute('offset', level);
-          button.toggleAttribute('data-week-unknown', fraction === undefined);
-        }
-        const value = fraction === undefined ? state : Math.round(fraction * 100) + '%';
-        const position = period.key === '5h' ? t('quota.ring') : t('quota.diamond');
-        lines.push(position + ' · ' + t(period.label) + '  ' + value);
+      for (const period of periods) {
+        const {key, label, group, amount} = period;
+        const quota = geminiQuota.get(key);
+        const fraction = quota?.fraction;
+        period.resetAt = quota?.resetAt;
+        const percent = fraction === undefined ? null : Math.round(fraction * 100) + '%';
+        amount.textContent = percent ?? '—';
+        group.style.setProperty('--agy-quota-level', percent);
+        lines.push(t(label) + '  ' + (percent ?? state));
       }
-      button.title = lines.join('\n');
+      updatePeriodTimes();
       button.setAttribute('aria-label', lines.join('，'));
     }
     async function refresh(force = false) {
@@ -489,6 +484,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     refresh(); render();
     return () => {
       generation++; clearInterval(interval); unsubscribe?.(); language.disconnect();
+      document.removeEventListener('visibilitychange', updatePeriodTimes);
       document.removeEventListener('visibilitychange', passiveRefresh);
       panel.remove(); button.remove();
     };
@@ -882,15 +878,7 @@ function mountSidebar(css, version, localize, installPrompts) {
   document.head.append(projectStyle);
   let lastProject;
   function syncLocation() {
-    const url = new URL(location.href);
-    if (isChatLocation(url)) {
-      home.setAttribute('aria-current', 'page');
-      home.href = url.href;
-      sessionStorage.setItem(lastChatKey, url.pathname + url.search + url.hash);
-    } else {
-      home.removeAttribute('aria-current');
-    }
-    const project = url.searchParams.get('project');
+    const project = new URL(location.href).searchParams.get('project');
     if (project !== lastProject) {
       lastProject = project;
       projectStyle.textContent = project ? `@media (min-width: 760px) {
@@ -1169,7 +1157,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       quotaPreferenceObserver.disconnect();
       removeQuota?.();
       usageUI.remove();
-      home.remove();
+      footer.remove();
       projectStyle.remove();
       removePrompts();
       style.remove();

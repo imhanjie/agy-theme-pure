@@ -78,7 +78,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
 
   function update() {
     if (!view) return;
-    const {enabled, locale, smoothing, palette, spinner, composerGlow, showContextUsage, showGeminiQuota, audioVisualizer} = getPreference();
+    const {enabled, locale, smoothing, palette, spinner, composerGlow, showContextUsage, showGeminiQuota, quotaStyle, audioVisualizer} = getPreference();
     const title = t('settings.menuLabel');
     view.button.textContent = title;
     view.page.querySelector('#agy-plugin-settings-heading').textContent = title;
@@ -101,6 +101,11 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     view.page.querySelector('[for="agy-show-gemini-quota"]').textContent = t('settings.sidebarGeminiQuota');
     view.contextUsage.checked = showContextUsage;
     view.geminiQuota.checked = showGeminiQuota;
+    view.quotaStyle.closest('.agy-setting').hidden = !enabled || !showGeminiQuota;
+    view.quotaStyle.labels[0].textContent = t('settings.quotaStyle');
+    view.quotaStyle.options[0].textContent = t('settings.quotaTicks');
+    view.quotaStyle.options[1].textContent = t('settings.quotaLine');
+    view.quotaStyle.value = quotaStyle;
     view.autoCheck.checked = getPreference().autoCheckUpdates;
     view.autoCheck.labels[0].textContent = t('settings.autoCheckUpdates');
     view.audio.checked = audioVisualizer;
@@ -185,6 +190,8 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
         <input id="agy-show-context-usage" type="checkbox" role="switch"></div>
       <div class="agy-setting"><label for="agy-show-gemini-quota"></label>
         <input id="agy-show-gemini-quota" type="checkbox" role="switch"></div>
+      <div class="agy-setting"><label for="agy-quota-style"></label>
+        <select id="agy-quota-style"><option value="ticks"></option><option value="line"></option></select></div>
       <div class="agy-setting"><div><label for="agy-audio-visualizer"></label>
         <div id="agy-audio-hint" role="status"></div></div>
         <input id="agy-audio-visualizer" type="checkbox" role="switch" aria-describedby="agy-audio-hint"></div>
@@ -351,6 +358,8 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     glow.addEventListener('change', () => save({composerGlow: glow.checked}));
     const contextUsage = page.querySelector('#agy-show-context-usage');
     const geminiQuota = page.querySelector('#agy-show-gemini-quota');
+    const quotaStyle = page.querySelector('#agy-quota-style');
+    quotaStyle.addEventListener('change', () => save({quotaStyle: quotaStyle.value}));
     language.addEventListener('change', () => save({locale: language.value}));
     smoothing.addEventListener('change', () => save({smoothing: smoothing.checked}));
     palette.addEventListener('change', () => save({palette: palette.value}));
@@ -359,7 +368,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     const onNavigate = event => {
       if (!page.hidden && !entry.contains(event.target) && event.target.closest('button, a, input')) show(false);
     };
-    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, spinnerTrigger, spinnerPreview, spinnerText, spinnerMenu, spinnerOptions, closeSpinnerMenu, onDocumentPointerDown, onDocumentKeyDown, glow, contextUsage, geminiQuota, audio, audioHint, autoCheck, action, status, notes, onNavigate};
+    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, spinnerTrigger, spinnerPreview, spinnerText, spinnerMenu, spinnerOptions, closeSpinnerMenu, onDocumentPointerDown, onDocumentKeyDown, glow, contextUsage, geminiQuota, quotaStyle, audio, audioHint, autoCheck, action, status, notes, onNavigate};
     button.addEventListener('click', () => show(true));
     sidebar.addEventListener('click', onNavigate, true);
     document.head.append(style);
@@ -410,7 +419,7 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
   let text, textUsesTheme;
   const root = document.documentElement;
   const themeAttributes = ['data-agy-palette', 'data-agy-spinner', 'data-agy-font-smoothing', 'data-agy-composer-glow',
-    'data-agy-audio-visualizer', 'data-agy-context-usage', 'data-agy-gemini-quota'];
+    'data-agy-audio-visualizer', 'data-agy-context-usage', 'data-agy-gemini-quota', 'data-agy-quota-style'];
   const settings = createSettings(pluginVersion, palettes, spinners, () => pref, change => {
     sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
     window.__agyPureSaveLanguage?.(JSON.stringify(pref));
@@ -434,6 +443,7 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
       root.toggleAttribute('data-agy-audio-visualizer', value.audioVisualizer);
       root.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
       root.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
+      root.dataset.agyQuotaStyle = value.quotaStyle;
     } else {
       window.__agyPureSidebar?.remove();
       for (const attr of themeAttributes) root.removeAttribute(attr);
