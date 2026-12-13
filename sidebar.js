@@ -351,6 +351,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     function updatePeriodTimes() {
       const active = !document.hidden && button.matches(':hover, :focus-visible');
       const now = Date.now();
+      const space = root.lang.startsWith('zh') ? ' ' : '';
       for (const {name, label, resetAt} of periods) {
         const remaining = resetAt - now;
         const counting = active && Number.isFinite(remaining) && remaining > 0;
@@ -359,9 +360,10 @@ function mountSidebar(css, version, localize, installPrompts) {
           const minutes = Math.ceil(remaining / 60000);
           const hours = Math.floor(minutes / 60);
           const days = Math.floor(hours / 24);
-          if (days) text = days + t('quota.dayUnit') + (hours % 24 ? hours % 24 + t('quota.hourUnit') : '');
-          else if (hours) text = hours + t('quota.hourUnit') + (minutes % 60 ? minutes % 60 + t('quota.minuteUnit') : '');
-          else text = minutes + t('quota.minuteUnit');
+          const parts = days ? [days, t('quota.dayUnit')] : [];
+          if (hours % 24) parts.push(hours % 24, t('quota.hourUnit'));
+          if (!days && minutes % 60) parts.push(minutes % 60, t('quota.minuteUnit'));
+          text = parts.join(space);
         }
         if (name.textContent !== text) name.textContent = text;
       }
