@@ -287,13 +287,13 @@ function mountSidebar(css, version, localize, installPrompts) {
   const accountMenu = installAccountMenu();
   const navLanguage = new MutationObserver(() => accountMenu?.render());
   navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
-  let removeQuota;
+  let quotaController;
   function syncQuota() {
     if (root.dataset.agyGeminiQuota === 'on') {
-      removeQuota ??= installQuota();
-    } else if (removeQuota) {
-      removeQuota();
-      removeQuota = undefined;
+      quotaController ??= installQuota();
+    } else if (quotaController) {
+      quotaController.remove();
+      quotaController = undefined;
     }
   }
   const quotaPreferenceObserver = new MutationObserver(syncQuota);
@@ -335,6 +335,12 @@ function mountSidebar(css, version, localize, installPrompts) {
     footer.append(button, panel);
 
     let groups = [], pending = false, generation = 0, lastRead = 0;
+    let deferredTimer = 0, deferredPending = false, resetTimer = 0;
+    const TURN_SETTLE_MS = 3000;
+    const MIN_REFRESH_GAP_MS = 60000;
+    const FOCUS_REFRESH_GAP_MS = 120000;
+    const POLL_INTERVAL_MS = 10 * 60 * 1000;
+    const RESET_SETTLE_MS = 3000;
     const quotaFormatters = new Map();
     const getQuotaFormatter = (locale, key, options) => {
       const cacheKey = locale + '|' + key;
@@ -462,21 +468,85 @@ function mountSidebar(css, version, localize, installPrompts) {
       updatePeriodTimes();
       button.setAttribute('aria-label', lines.join('，'));
     }
-    async function refresh(force = false) {
-      if (!quotaService || pending || document.hidden || (!force && Date.now() - lastRead < 60000)) return;
+    function scheduleResetRefresh() {
+      clearTimeout(resetTimer);
+      resetTimer = 0;
+      const now = Date.now();
+      let earliest = Infinity;
+      for (const group of groups) {
+        for (const bucket of group.buckets ?? []) {
+          const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
+          const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction < 1;
+          if (!valid) continue;
+          const ms = Number(bucket.resetTime?.seconds) * 1000;
+          if (Number.isFinite(ms) && ms > now && ms < earliest) earliest = ms;
+        }
+      }
+      if (!Number.isFinite(earliest)) return;
+      const delay = earliest - now + RESET_SETTLE_MS;
+      if (delay > 2147483647) return;
+      resetTimer = setTimeout(() => {
+        resetTimer = 0;
+        if (document.hidden || pending) {
+          deferredPending = true;
+          return;
+        }
+        refresh({force: true, bypassCache: true});
+      }, delay);
+    }
+    function scheduleTurnRefresh(delay = TURN_SETTLE_MS) {
+      if (!quotaService || document.hidden || pending) return;
+      const remaining = lastRead ? lastRead + MIN_REFRESH_GAP_MS - Date.now() : 0;
+      const wait = Math.max(delay, remaining);
+      clearTimeout(deferredTimer);
+      deferredTimer = setTimeout(() => {
+        deferredTimer = 0;
+        if (!deferredPending || document.hidden || pending) return;
+        if (lastRead && Date.now() - lastRead < MIN_REFRESH_GAP_MS) {
+          scheduleTurnRefresh(0);
+          return;
+        }
+        refresh({force: true, bypassCache: true});
+      }, wait);
+    }
+    function notifyTurnComplete() {
+      if (!quotaService) return;
+      deferredPending = true;
+      scheduleTurnRefresh(TURN_SETTLE_MS);
+    }
+    async function refresh({force = false, bypassCache = true, minGap = MIN_REFRESH_GAP_MS} = {}) {
+      if (!quotaService || pending || document.hidden) return false;
+      if (!force && lastRead && Date.now() - lastRead < minGap) return false;
+      clearTimeout(deferredTimer);
+      deferredTimer = 0;
+      deferredPending = false;
       const ticket = ++generation;
       pending = true;
       lastRead = Date.now();
       try {
-        const result = await quotaService.retrieveUserQuotaSummary(force);
+        const result = await quotaService.retrieveUserQuotaSummary(bypassCache);
         if (ticket === generation) groups = result?.response?.groups ?? [];
       } catch {
         if (ticket === generation) groups = [];
       } finally {
-        if (ticket === generation) { pending = false; render(); }
+        if (ticket === generation) {
+          pending = false;
+          scheduleResetRefresh();
+          render();
+          if (deferredPending) scheduleTurnRefresh(TURN_SETTLE_MS);
+        }
       }
+      return true;
     }
-    const passiveRefresh = () => refresh();
+    const pollRefresh = () => refresh({bypassCache: true, minGap: MIN_REFRESH_GAP_MS});
+    const onForeground = () => {
+      if (document.hidden) return;
+      if (deferredPending) {
+        scheduleTurnRefresh(0);
+        return;
+      }
+      refresh({bypassCache: true, minGap: FOCUS_REFRESH_GAP_MS});
+    };
     const unsubscribe = store?.subscribe(() => {
       const user = store.getState().userStatus;
       if (user === previousUser) return;
@@ -484,20 +554,41 @@ function mountSidebar(css, version, localize, installPrompts) {
       const next = user?.email;
       if (next === owner) return;
       owner = next;
-      generation++; pending = false; lastRead = 0; groups = [];
-      refresh(); render();
+      generation++;
+      pending = false;
+      lastRead = 0;
+      deferredPending = false;
+      clearTimeout(deferredTimer);
+      deferredTimer = 0;
+      clearTimeout(resetTimer);
+      resetTimer = 0;
+      groups = [];
+      refresh({bypassCache: true});
+      render();
     });
-    panel.addEventListener('toggle', () => { if (panel.matches(':popover-open')) refresh(true); });
+    panel.addEventListener('toggle', () => {
+      if (panel.matches(':popover-open')) refresh({force: true, bypassCache: true});
+    });
     const language = new MutationObserver(render);
     language.observe(root, {attributes:true, attributeFilter:['lang']});
-    document.addEventListener('visibilitychange', passiveRefresh);
-    const interval = setInterval(passiveRefresh, 10 * 60 * 1000);
-    refresh(); render();
-    return () => {
-      generation++; clearInterval(interval); unsubscribe?.(); language.disconnect();
-      document.removeEventListener('visibilitychange', updatePeriodTimes);
-      document.removeEventListener('visibilitychange', passiveRefresh);
-      panel.remove(); button.remove();
+    document.addEventListener('visibilitychange', onForeground);
+    window.addEventListener('focus', onForeground);
+    const interval = setInterval(pollRefresh, POLL_INTERVAL_MS);
+    refresh({bypassCache: false}); render();
+    return {
+      notifyTurnComplete,
+      remove() {
+        generation++;
+        clearTimeout(deferredTimer);
+        clearTimeout(resetTimer);
+        clearInterval(interval);
+        unsubscribe?.();
+        language.disconnect();
+        document.removeEventListener('visibilitychange', updatePeriodTimes);
+        document.removeEventListener('visibilitychange', onForeground);
+        window.removeEventListener('focus', onForeground);
+        panel.remove(); button.remove();
+      }
     };
   }
 
@@ -676,6 +767,7 @@ function mountSidebar(css, version, localize, installPrompts) {
   function installContextMeters() {
     const meters = new Map();
     const composerActivity = new Map();
+    const turnWatchers = new Map();
     const registries = new WeakMap();
     const modelSelector = '[data-testid="agent-input-box"] .agy-composer-footer [data-testid="model-selector-trigger"]';
     function resolveRegistry(model) {
@@ -709,6 +801,26 @@ function mountSidebar(css, version, localize, installPrompts) {
           Number.isSafeInteger(tokens) && tokens > 0 ? tokens : null, index >= 0 ? offset + index : null);
       }
       return true;
+    }
+    function watchTurn(registry, agent, id) {
+      let wasRunning = false;
+      const check = () => {
+        const state = agent.getState();
+        if (state?.conversationId !== id) return;
+        // Native CascadeRunStatus values: RUNNING = 2, BUSY = 4.
+        const running = state.status === 2 || state.status === 4;
+        if (wasRunning && !running) quotaController?.notifyTurnComplete();
+        wasRunning = running;
+      };
+      const listener = agent.onDidChange(check);
+      check();
+      return {
+        registry,
+        agent,
+        id,
+        isRunning: () => wasRunning,
+        remove() { listener.dispose(); }
+      };
     }
     function watchComposer(frame, agent, id) {
       let glowLayer = frame.querySelector(':scope > .agy-composer-glow-layer');
@@ -819,13 +931,24 @@ function mountSidebar(css, version, localize, installPrompts) {
       if (document.hidden) return;
       const visible = new Set();
       const frames = new Set();
+      const activeIds = new Set();
       const glowEnabled = root.hasAttribute('data-agy-composer-glow');
       const usageEnabled = root.dataset.agyContextUsage !== 'off';
+      const quotaEnabled = root.dataset.agyGeminiQuota === 'on';
       for (const model of document.querySelectorAll(modelSelector)) {
         const id = model.closest('[data-cascade-id]')?.dataset.cascadeId;
         if (!id) continue;
         // Read the same already-mounted agent state that the conversation receives as it streams.
-        const agent = resolveRegistry(model)?.peek(id);
+        const registry = resolveRegistry(model);
+        const agent = registry?.peek(id);
+        if (quotaEnabled && agent?.onDidChange) {
+          activeIds.add(id);
+          const previous = turnWatchers.get(id);
+          if (previous?.agent !== agent) {
+            previous?.remove();
+            turnWatchers.set(id, watchTurn(registry, agent, id));
+          }
+        }
         const frame = glowEnabled ? model.closest('.surface-composer') : null;
         if (frame && agent?.onDidChange) {
           frames.add(frame);
@@ -847,6 +970,11 @@ function mountSidebar(css, version, localize, installPrompts) {
         meter.bind(agent, id);
         syncMeterFromAgent(model, meter, agent, id);
       }
+      for (const [id, watcher] of turnWatchers) {
+        if (quotaEnabled && (activeIds.has(id) || (watcher.isRunning() && watcher.registry.peek(id) === watcher.agent))) continue;
+        watcher.remove();
+        turnWatchers.delete(id);
+      }
       for (const [frame, watcher] of composerActivity) if (!frames.has(frame)) {
         watcher.remove();
         composerActivity.delete(frame);
@@ -859,7 +987,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     refresh();
     const timer = setInterval(refresh, 2000);
     const preferenceObserver = new MutationObserver(refresh);
-    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-composer-glow']});
+    preferenceObserver.observe(root, {attributes: true, attributeFilter: ['data-agy-context-usage', 'data-agy-composer-glow', 'data-agy-gemini-quota']});
     document.addEventListener('visibilitychange', refresh);
     window.navigation?.addEventListener('currententrychange', refresh);
     return {
@@ -880,6 +1008,7 @@ function mountSidebar(css, version, localize, installPrompts) {
         window.navigation?.removeEventListener('currententrychange', refresh);
         for (const meter of meters.values()) meter.remove();
         for (const watcher of composerActivity.values()) watcher.remove();
+        for (const watcher of turnWatchers.values()) watcher.remove();
       }
     };
   }
@@ -1178,7 +1307,8 @@ function mountSidebar(css, version, localize, installPrompts) {
       navLanguage.disconnect();
       accountMenu?.remove();
       quotaPreferenceObserver.disconnect();
-      removeQuota?.();
+      quotaController?.remove();
+      quotaController = undefined;
       usageUI.remove();
       footer.remove();
       projectStyle.remove();
