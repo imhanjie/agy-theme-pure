@@ -202,7 +202,11 @@
       display: flex;
       container-type: inline-size;
       align-items: center;
+      align-self: flex-start;
       flex: none;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 256px;
       gap: 8px;
       padding-inline: 8px;
     }
