@@ -332,9 +332,9 @@
     /* Fit “23 时 59 分” alongside 100% without moving the ticks on hover. */
     @container (width < 278px) {
       .agy-quota-button:lang(zh) {
-        margin-inline: clamp(-4px, 50cqi - 124px, 0px);
+        margin-inline-start: clamp(-4px, 50cqi - 124px, 0px);
         .agy-quota-period + .agy-quota-period { flex-basis: 7px; }
-        &:is(:hover, :focus-visible) .agy-quota-period > :first-child { word-spacing: -0.16em; }
+        &:is(:hover, :focus-visible) .agy-quota-period > :first-child { word-spacing: -0.22em; }
       }
     }
     .agy-quota-period::after {

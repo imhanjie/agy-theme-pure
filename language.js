@@ -682,6 +682,10 @@ function createWorkbenchText(catalogs, localize, formatMessage, themeEnabled) {
     }
     if (word === 'conversations' && el.closest('[data-testid=section-header][data-section-id=standalone] h2'))
       return common.get('recent conversations');
+    // Device labels share rows with user-defined project and conversation titles.
+    if (!attr && source === 'This computer' && el.matches(
+      '[data-testid=project-header-machine], [data-testid=conversation-row-sidebar] span.text-muted-foreground > span.truncate'
+    )) return common.get(word);
     // Location groups reuse project headers. Only translate the built-in locations.
     if (!attr && word === 'this computer' && el.closest('[data-sidebar-section-drop-id="location-local"] [data-testid=project-header]'))
       return common.get(word);
