@@ -297,121 +297,115 @@ function genDiagonalSwipe() {
 export const spinners = {
   orb: {
     type: 'orb',
-    label: {
-      'zh-CN': '编织球（默认）',
-      'zh-TW': '編織球（預設）',
-      en: 'Weaving Orb (Default)',
-      ja: 'オーブ（デフォルト）',
-      ko: '오브 (기본값)'
-    }
+    label: '编织球（默认）'
   },
   braille: {
     type: 'unicode',
     frames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
     interval: 80,
-    label: {'zh-CN': '点阵旋转', 'zh-TW': '點陣旋轉', en: 'Braille', ja: '点字スピン', ko: '점자 회전'}
+    label: '点阵旋转'
   },
   braillewave: {
     type: 'unicode',
     frames: ['⠁⠂⠄⡀', '⠂⠄⡀⢀', '⠄⡀⢀⠠', '⡀⢀⠠⠐', '⢀⠠⠐⠈', '⠠⠐⠈⠁', '⠐⠈⠁⠂', '⠈⠁⠂⠄'],
     interval: 100,
-    label: {'zh-CN': '点阵波浪', 'zh-TW': '點陣波浪', en: 'Braille Wave', ja: '点字ウェーブ', ko: '점자 파동'}
+    label: '点阵波浪'
   },
   dna: {
     type: 'unicode',
     frames: ['⠋⠉⠙⠚', '⠉⠙⠚⠒', '⠙⠚⠒⠂', '⠚⠒⠂⠂', '⠒⠂⠂⠒', '⠂⠂⠒⠲', '⠂⠒⠲⠴', '⠒⠲⠴⠤', '⠲⠴⠤⠄', '⠴⠤⠄⠋', '⠤⠄⠋⠉', '⠄⠋⠉⠙'],
     interval: 80,
-    label: {'zh-CN': 'DNA 链', 'zh-TW': 'DNA 鏈', en: 'DNA', ja: 'DNA', ko: 'DNA'}
+    label: 'DNA 链'
   },
   scan: {
     type: 'unicode',
     frames: genScan(),
     interval: 70,
-    label: {'zh-CN': '横向扫描', 'zh-TW': '橫向掃描', en: 'Scan', ja: 'スキャン', ko: '스캔'}
+    label: '横向扫描'
   },
   rain: {
     type: 'unicode',
     frames: genRain(),
     interval: 100,
-    label: {'zh-CN': '数字雨', 'zh-TW': '數字雨', en: 'Rain', ja: 'レイン', ko: '레인'}
+    label: '数字雨'
   },
   scanline: {
     type: 'unicode',
     frames: genScanLine(),
     interval: 120,
-    label: {'zh-CN': '扫描线', 'zh-TW': '掃描線', en: 'Scanline', ja: 'スキャンライン', ko: '스캔라인'}
+    label: '扫描线'
   },
   pulse: {
     type: 'unicode',
     frames: genPulse(),
     interval: 180,
-    label: {'zh-CN': '脉冲扩散', 'zh-TW': '脈衝擴散', en: 'Pulse', ja: 'パルス', ko: '펄스'}
+    label: '脉冲扩散'
   },
   snake: {
     type: 'unicode',
     frames: genSnake(),
     interval: 80,
-    label: {'zh-CN': '贪吃蛇', 'zh-TW': '貪吃蛇', en: 'Snake', ja: 'スネーク', ko: '스네이크'}
+    label: '贪吃蛇'
   },
   sparkle: {
     type: 'unicode',
     frames: genSparkle(),
     interval: 150,
-    label: {'zh-CN': '星光闪烁', 'zh-TW': '星光閃爍', en: 'Sparkle', ja: 'スパークル', ko: '반짝임'}
+    label: '星光闪烁'
   },
   cascade: {
     type: 'unicode',
     frames: genCascade(),
     interval: 60,
-    label: {'zh-CN': '斜向瀑布', 'zh-TW': '斜向瀑布', en: 'Cascade', ja: 'カスケード', ko: '캐스케이드'}
+    label: '斜向瀑布'
   },
   columns: {
     type: 'unicode',
     frames: genColumns(),
     interval: 60,
-    label: {'zh-CN': '逐列填充', 'zh-TW': '逐列填充', en: 'Columns', ja: 'カラム', ko: '컬럼'}
+    label: '逐列填充'
   },
   orbit: {
     type: 'unicode',
     frames: genOrbit(),
     interval: 100,
-    label: {'zh-CN': '双星轨道', 'zh-TW': '雙星軌道', en: 'Orbit', ja: 'オービット', ko: '궤도'}
+    label: '双星轨道'
   },
   breathe: {
     type: 'unicode',
     frames: genBreathe(),
     interval: 100,
-    label: {'zh-CN': '呼吸点阵', 'zh-TW': '呼吸點陣', en: 'Breathe', ja: 'ブリーズ', ko: '호흡'}
+    label: '呼吸点阵'
   },
   waverows: {
     type: 'unicode',
     frames: genWaveRows(),
     interval: 90,
-    label: {'zh-CN': '波纹行', 'zh-TW': '波紋行', en: 'Wave Rows', ja: 'ウェーブ行', ko: '물결 행'}
+    label: '波纹行'
   },
   checkerboard: {
     type: 'unicode',
     frames: genCheckerboard(),
     interval: 250,
-    label: {'zh-CN': '棋盘格', 'zh-TW': '棋盤格', en: 'Checkerboard', ja: 'チェッカー', ko: '체커보드'}
+    label: '棋盘格'
   },
   helix: {
     type: 'unicode',
     frames: genHelix(),
     interval: 80,
-    label: {'zh-CN': '双螺旋', 'zh-TW': '雙螺旋', en: 'Helix', ja: 'ヘリックス', ko: '이중 나선'}
+    label: '双螺旋'
   },
   fillsweep: {
     type: 'unicode',
     frames: genFillSweep(),
     interval: 100,
-    label: {'zh-CN': '升降填充', 'zh-TW': '升降填充', en: 'Fill Sweep', ja: 'フィルスイープ', ko: '채우기 스윕'}
+    label: '升降填充'
   },
   diagswipe: {
     type: 'unicode',
     frames: genDiagonalSwipe(),
     interval: 60,
-    label: {'zh-CN': '对角扫过', 'zh-TW': '對角掃過', en: 'Diagonal Swipe', ja: '対角スワイプ', ko: '대각선 스와이프'}
+    label: '对角扫过'
   }
 };
 

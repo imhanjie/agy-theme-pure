@@ -1,6 +1,6 @@
 # agy-theme-pure
 
-为 **macOS** 和 **Windows** 上的 Antigravity 提供六套明暗配色、多语言界面、订阅额度与会话用量统计。
+为 **macOS** 和 **Windows** 上的 Antigravity 提供六套明暗配色、订阅额度与会话用量统计。
 
 ![深色主题预览](docs/preview-dark.png)
 
@@ -22,7 +22,6 @@
 - **上下文与回答用量**：输入框圆环查看上下文占用与分类明细，同时提供会话及上次回答的缓存命中率、输出量、生成速率（TPS）与首 Token 耗时。
 - **常用提示词**：点击输入框的灯泡可添加、编辑或删除常用提示词，点选一条即可插入光标处，保留已有草稿。
 - **会话动效与音频可视化**：AI 处理消息时，输入框内侧显示流动光晕，工具调用文字带有扫光效果。可选开启音频可视化，让左侧刻度随系统音乐跳动（仅本机处理）。
-- **多语言与主题设置**：支持简体中文、繁體中文、English、日本語、한국어，覆盖 1,300+ 词条与原生右键菜单；首次自动跟随系统语言。
 - **无侵入与应用内更新**：通过本机调试端口注入，不修改 Antigravity 应用包；正式安装版支持校验后一键更新。
 
 ## 原理
@@ -33,7 +32,9 @@
 
 ## 安装
 
-首次安装前，请先**正常退出 Antigravity**。
+安装前，请先**正常退出 Antigravity**。
+
+> 从 v0.5.18 升级时，旧版更新器会检查已移除的词典文件。请使用新版源码按下方步骤覆盖安装一次，无需卸载，原有配色和其他主题偏好会保留。
 
 ### macOS
 
@@ -70,9 +71,9 @@ node install.mjs install --launch
 
 ## 启动与使用
 
-安装完成后会自动打开工作台，在 **设置 → Pure 主题设置** 中即可切换配色、语言与各项开关。
+安装完成后会自动打开工作台，在 **设置 → Pure 主题设置** 中即可切换配色与各项开关。工作台语言由 Antigravity 管理，Pure 自带的设置和面板使用简体中文。
 
-「启用 Pure 外观」控制主题、字体、提示词和用量等增强功能，切换后工作台窗口会重新载入一次。关闭后，设置入口、手动检查更新和项目地址仍然可用。「界面语言」始终可用，选择 English 会恢复官方原文，选择其他语言会立即应用翻译。
+「启用 Pure 外观」控制主题、字体、提示词和用量等增强功能，切换后工作台窗口会重新载入一次。关闭后，设置入口、手动检查更新和项目地址仍然可用。
 
 - **照常启动（推荐）**：直接点击原版 Antigravity 图标（macOS 的 Dock / Finder，Windows 的桌面 / 任务栏 / 开始菜单）。后台服务随登录自启，在应用启动后的 **12 秒内**检测到普通启动时，会自动正常退出并带主题重开一次。
 - **一步带主题启动**：
@@ -124,7 +125,7 @@ node "$env:USERPROFILE\.gemini\antigravity\agy-theme-pure\app\install.mjs" unins
 - **偏好与日志路径**：
   - 偏好：`~/.gemini/antigravity/agy-theme-pure/preferences.json`
   - 日志：`~/Library/Logs/agy-theme-pure.log`（macOS） / `~/.gemini/antigravity/agy-theme-pure/agy-theme-pure.log`（Windows）
-- **其他提示**：连接到已打开的窗口时，刷新一次即可使深色预设与右键菜单翻译生效；macOS 系统菜单栏与文件对话框仍跟随系统语言。
+- **其他提示**：连接到已打开的窗口时，刷新一次即可使深色预设生效。
 
 ## 本地开发调试
 
@@ -147,7 +148,7 @@ node "$env:USERPROFILE\.gemini\antigravity\agy-theme-pure\app\install.mjs" unins
 - **macOS**：`launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.agy-theme-pure.agent.plist"`
 - **Windows**：`node install.mjs agent`
 
-> **扩展与发布**：新增配色编辑 [palettes.json](./palettes.json)（颜色数组按 `[浅色, 深色]` 排列）；维护词典编辑五个语言 JSON（`host` 为原版文案，`plugin` 为插件文案）。发版时同步 `package.json` 与锁文件版本并推送 `vX.Y.Z` 标签即可触发自动构建发布。
+> **扩展与发布**：新增配色编辑 [palettes.json](./palettes.json)（颜色数组按 `[浅色, 深色]` 排列）。发版时同步 `package.json` 与锁文件版本并推送 `vX.Y.Z` 标签即可触发自动构建发布。
 
 ## 致谢
 

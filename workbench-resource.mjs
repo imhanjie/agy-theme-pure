@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 import palettes from './palettes.json' with {type: 'json'};
 
-// Keep the menu's action map and recursive serializer intact. Its minified
-// function name changes between builds, but the label handoff is the same.
-const serializer = '(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,';
-const localized = serializer.replace('label:d.label,', 'label:globalThis.__agyPureLanguage?.menuLabel(d.id,d.label)??d.label,');
-
 // The picker reads the seed. The renderer filters out default-valued overrides
 // before applying the palette, so both sites must match the same build.
 const darkSeed = /(?<![\w$])(?<seed>[\w$]+)=\{background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"\}/g;
@@ -31,11 +26,7 @@ function uniqueMatch(source, pattern) {
 }
 
 export function patchWorkbenchScript(source, initialPalette = 'classic', themes = palettes, themeEnabled = true) {
-  const menuPatched = source.includes(serializer) && source.indexOf(serializer) === source.lastIndexOf(serializer);
-  if (!themeEnabled) {
-    // The menu hook passes labels through when translation is switched off.
-    return {body: menuPatched ? source.replace(serializer, () => localized) : source, darkPresetPatched: false, menuPatched};
-  }
+  if (!themeEnabled) return {body: source, darkPresetPatched: false};
   const seed = uniqueMatch(source, darkSeed);
   const light = uniqueMatch(source, lightSeed);
   const renderer = uniqueMatch(source, inlinePalette) ?? uniqueMatch(source, helperPalette);
@@ -65,7 +56,7 @@ export function patchWorkbenchScript(source, initialPalette = 'classic', themes 
     // Before the renderer mounts, use the preference supplied by the loader.
     const withBackground = (match, index) => {
       const initialColor = (themes[initialPalette] ?? themes.classic).colors.canvas[index];
-      const getter = `get background(){return globalThis.__agyPureLanguage?.paletteCanvas?.[${index}]??${JSON.stringify(initialColor)}}`;
+      const getter = `get background(){return globalThis.__agyPureSettings?.paletteCanvas?.[${index}]??${JSON.stringify(initialColor)}}`;
       return match[0].replace(/background:"#[0-9A-F]+"/, () => getter);
     };
     let useSeed = defaultBackground('dark', seed.groups.seed);
@@ -76,8 +67,7 @@ export function patchWorkbenchScript(source, initialPalette = 'classic', themes 
     body = body.replace(seed[0], () => withBackground(seed, 1))
       .replace(renderer[0], () => renderer[0].slice(0, -apply.length) + useSeed + apply);
   }
-  if (menuPatched) body = body.replace(serializer, () => localized);
-  return { body, darkPresetPatched, menuPatched };
+  return { body, darkPresetPatched };
 }
 
 export function themeWorkbenchScript(source) {
@@ -90,34 +80,26 @@ export async function themeWorkbenchResource(command, event, url, onWarning, ini
   const id = {requestId: event.requestId};
   let supplied = false;
   try {
-    if (event.request.url !== url || event.request.method !== 'GET' || event.responseStatusCode !== 200) return;
+    if (!themeEnabled || event.request.url !== url || event.request.method !== 'GET' || event.responseStatusCode !== 200) return;
     const result = await command('Fetch.getResponseBody', id);
     const script = result.base64Encoded ? Buffer.from(result.body, 'base64').toString('utf8') : result.body;
     const scriptHash = createHash('sha256').update(script).digest('hex');
-    let cacheKey;
-    if (themeEnabled) {
-      const activeThemes = themes ?? palettes;
-      const paletteCanvas = (activeThemes[initialPalette] ?? activeThemes.classic)?.colors?.canvas?.join(',') ?? '';
-      cacheKey = scriptHash + '|true|' + initialPalette + '|' + paletteCanvas;
-    } else {
-      cacheKey = scriptHash + '|false';
-    }
+    const activeThemes = themes ?? palettes;
+    const paletteCanvas = (activeThemes[initialPalette] ?? activeThemes.classic)?.colors?.canvas?.join(',') ?? '';
+    const cacheKey = scriptHash + '|' + initialPalette + '|' + paletteCanvas;
     let cached = patchedCache.get(cacheKey);
     if (!cached) {
-      const { body, darkPresetPatched, menuPatched } = patchWorkbenchScript(script, initialPalette, themes, themeEnabled);
+      const { body, darkPresetPatched } = patchWorkbenchScript(script, initialPalette, themes);
       cached = {
         unchanged: body === script,
         bodyBase64: body === script ? null : Buffer.from(body).toString('base64'),
-        darkPresetPatched,
-        menuPatched
+        darkPresetPatched
       };
       patchedCache.set(cacheKey, cached);
       if (patchedCache.size > 4) patchedCache.delete(patchedCache.keys().next().value);
     }
-    const missingPreset = themeEnabled && !cached.darkPresetPatched;
-    if (missingPreset || !cached.menuPatched) {
-      const skipped = [missingPreset && '默认深色预设', !cached.menuPatched && '原生右键菜单翻译'].filter(Boolean).join('、');
-      onWarning?.(`当前 Antigravity 的 /main.js 特征与预期不完全匹配，已自动跳过：${skipped}。`);
+    if (!cached.darkPresetPatched) {
+      onWarning?.('当前 Antigravity 的 /main.js 特征与预期不完全匹配，已自动跳过默认深色预设。');
     }
     if (cached.unchanged) return;
     const responseHeaders = event.responseHeaders.filter(({name}) => !/^(content-length|content-encoding|transfer-encoding|etag|content-md5|digest|cache-control)$/i.test(name));

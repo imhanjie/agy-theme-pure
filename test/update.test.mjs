@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
+import {normalizePreference} from '../preferences.mjs';
 import {installFromSource, migratePreferences, runFile, withInstallLock} from '../deployment.mjs';
 import {applyRelease, automaticUpdateChecks, checkRelease} from '../updater.mjs';
 
@@ -41,9 +42,9 @@ test('install, verify a bundled release and upgrade in place without losing pref
   const source = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
   const root = join(temp, 'plugin'), legacy = join(temp, 'legacy');
   await mkdir(legacy);
-  await writeFile(join(legacy, 'language.json'), '{"locale":"en","time":3}');
+  await writeFile(join(legacy, 'language.json'), '{"locale":"en","palette":"sage","time":3}');
   await migratePreferences(root, legacy);
-  await writeFile(join(legacy, 'language.json'), '{}');
+  await writeFile(join(legacy, 'language.json'), '{"time":4,"palette":"classic"}');
   await migratePreferences(root, legacy);
   await withInstallLock(() => installFromSource(source, root), root);
   const app = join(root, 'app'), pkgPath = join(app, 'package.json');
@@ -66,16 +67,16 @@ test('install, verify a bundled release and upgrade in place without losing pref
   };
   await assert.rejects(applyRelease(root, {...release, digest: 'sha256:' + '0'.repeat(64)}, download), /SHA-256/);
   await assert.rejects(applyRelease(root, release, async () => { throw Error('interrupted'); }), /interrupted/);
-  await assert.rejects(applyRelease(root, {...release, version: '100.0.0'}, download), {messageId: 'update.error.versionMismatch'});
+  await assert.rejects(applyRelease(root, {...release, version: '100.0.0'}, download), /更新包名称或版本不匹配/);
   assert.equal(JSON.parse(await readFile(pkgPath)).version, '0.0.0');
   assert.equal(await readFile(join(app, 'obsolete'), 'utf8'), 'old');
 
   await applyRelease(root, release, download);
   assert.equal(JSON.parse(await readFile(pkgPath)).version, version);
   assert.deepEqual((await readdir(root)).sort(), ['app', 'preferences.json']);
-  assert.equal(await readFile(join(root, 'preferences.json'), 'utf8'), '{"locale":"en","time":3}');
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'preferences.json'), 'utf8')), normalizePreference({palette: 'sage', time: 3}));
   await assert.rejects(readFile(join(app, 'obsolete')), {code: 'ENOENT'});
-  await assert.rejects(applyRelease(root, release, download), {messageId: 'update.error.versionChanged'});
+  await assert.rejects(applyRelease(root, release, download), /安装版本已经变化/);
   const {stdout} = await runFile(process.execPath, [join(app, 'theme.mjs'), '--help'], {cwd: temp});
   assert.match(stdout, /no-launch/);
 });

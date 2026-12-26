@@ -11,8 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {windows, portFile, isWorkbenchPage, windowsAppInfo, launchAntigravity, ensurePlatformAndNode, isSupportedNodeVersion, samePath} from './platform.mjs';
 import {windowsLog, startupLink, installWindowsShortcuts, removeWindowsShortcuts, startWindowsAgent, stopWindowsAgent, queryAgent} from './windows-agent.mjs';
 import {installRoot, appDir, legacyDir, preferencesPath, migratePreferences, installFromSource, withInstallLock} from './deployment.mjs';
-import {locales, readCatalog} from './i18n.mjs';
-import {normalizePreference, systemDefaultLocale} from './preferences.mjs';
+import {normalizePreference} from './preferences.mjs';
 
 export const VERIFIED_APP_VERSIONS = ['2.35.2', '2.36.0', '2.38.0', '2.40.0'];
 export const VERIFIED_APP_VERSION = VERIFIED_APP_VERSIONS.at(-1);
@@ -277,16 +276,10 @@ async function cmdStatus() {
   const loaded = windows ? await queryAgent() : isLaunchAgentLoaded();
   const pid = await readActivePid();
   const debug = await probeDebugPages();
-  let locale;
-  try {
-    locale = normalizePreference(JSON.parse(await readFile(preferenceFile, 'utf8')))?.locale;
-  } catch { /* default */ }
-  locale ??= systemDefaultLocale() + '（系统默认）';
 
   console.log(`后台服务文件：${serviceInstalled ? `已安装 (${serviceFile})` : '未安装'}`);
   console.log(`后台服务状态：${loaded ? '运行中' : '未运行'}`);
   console.log(`加载器进程：  ${pid ? `运行中 (PID ${pid})` : '未运行'}`);
-  console.log(`界面语言偏好：${locale}`);
   console.log(`调试端口连接：${debug.ok ? `已就绪 (127.0.0.1:${debug.port}，${debug.count} 个工作台窗口)` : debug.reason}`);
 }
 
@@ -310,18 +303,10 @@ async function cmdDoctor() {
     fail('依赖 ws 尚未安装，请运行 npm ci');
   }
 
-  const requiredFiles = ['deployment.mjs', 'platform.mjs', 'windows-agent.mjs', 'session-usage.mjs', 'audio-meter.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'spinners.mjs', 'sidebar.js', 'language.js', 'settings.js', 'preferences.mjs', 'palettes.json', 'i18n.mjs', ...locales.map(locale => locale + '.json')];
+  const requiredFiles = ['deployment.mjs', 'platform.mjs', 'windows-agent.mjs', 'session-usage.mjs', 'audio-meter.mjs', 'updater.mjs', 'theme.mjs', 'reopen.mjs', 'workbench-resource.mjs', 'sidebar.css', 'planning-orb.png', 'spinners.mjs', 'sidebar.js', 'settings.js', 'prompts.js', 'prompt-store.mjs', 'preferences.mjs', 'palettes.json'];
   const missing = requiredFiles.filter(file => !fileExists(join(projectDir, file)));
   if (missing.length === 0) {
-    try {
-      for (const locale of locales) {
-        const {host, plugin} = await readCatalog(locale);
-        if (!host?.ui || !Object.keys(plugin ?? {}).length) throw Error(locale);
-      }
-      ok(`主题与词典文件完整（${locales.join('、')}）`);
-    } catch (error) {
-      fail(`界面词典解析失败：${error.message}`);
-    }
+    ok('主题文件完整');
   } else {
     fail(`缺少核心文件：${missing.join(', ')}`);
   }
@@ -354,7 +339,8 @@ async function cmdDoctor() {
   if (fileExists(preferenceFile)) {
     try {
       const saved = JSON.parse(await readFile(preferenceFile, 'utf8'));
-      ok(`插件偏好文件正常（${saved.locale}）`);
+      if (normalizePreference(saved)) ok('插件偏好文件正常');
+      else warn(`插件偏好格式无效：${preferenceFile}`);
     } catch (error) {
       if (error.code === 'EPERM' || error.code === 'EACCES') {
         warn(`无权限读取插件偏好文件：${preferenceFile}（${error.code}）`);
@@ -371,7 +357,7 @@ async function cmdDoctor() {
 
 function printHelp() {
   console.log([
-    'agy-theme-pure 管理工具（Windows / macOS Antigravity 明暗主题与多语言界面）',
+    'agy-theme-pure 管理工具（Windows / macOS Antigravity 明暗主题）',
     '',
     '用法：node install.mjs <命令> [选项]',
     '',

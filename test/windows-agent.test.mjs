@@ -21,7 +21,7 @@ test('Windows login startup, reinstall, pause, resume and uninstall', {skip: pro
   const shortcut = join(programs, 'Antigravity (Pure).lnk'), login = join(programs, 'Startup', 'agy-theme-pure.lnk');
   for (const path of [shortcut, login]) assert.ok((await stat(path)).size > 0);
   assert.match((await command('status')).stdout, /后台服务状态：运行中/);
-  const prefs = '{"locale":"en","time":2,"autoCheckUpdates":false}';
+  const prefs = '{"time":2,"autoCheckUpdates":false}';
   await writeFile(join(root, 'preferences.json'), prefs);
   await command('install');
   await command('stop');
@@ -48,6 +48,6 @@ test('Windows login startup, reinstall, pause, resume and uninstall', {skip: pro
 test('Windows installers cannot replace the same installation concurrently', {skip: process.platform !== 'win32'}, async t => {
   const root = await mkdtemp(join(tmpdir(), 'agy-lock-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  await withInstallLock(() => assert.rejects(withInstallLock(assert.fail, root), {messageId: 'update.error.installLocked'}), root);
+  await withInstallLock(() => assert.rejects(withInstallLock(assert.fail, root), /安装目录正被占用/), root);
   assert.equal(await withInstallLock(() => 42, root), 42);
 });

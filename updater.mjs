@@ -1,4 +1,3 @@
-import {pluginError} from './i18n.mjs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -9,7 +8,7 @@ const maxBytes = 16 * 1024 * 1024;
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function newer(version, current) {
-  if (!stableVersion.test(version) || !stableVersion.test(current)) throw pluginError('update.error.invalidVersion');
+  if (!stableVersion.test(version) || !stableVersion.test(current)) throw new Error('无法识别正式版本号');
   const before = current.split('.').map(BigInt);
   for (const [i, part] of version.split('.').entries()) {
     const after = BigInt(part);
@@ -42,12 +41,12 @@ export async function checkRelease(current, request = fetch) {
   const release = await response.json();
   const tag = release.tag_name ?? '';
   const version = tag.replace(/^v/, '');
-  if (release.draft || release.prerelease) throw pluginError('update.error.notStable');
+  if (release.draft || release.prerelease) throw new Error('GitHub 未返回正式版本');
   if (!newer(version, current)) return {status: 'current'};
   const name = 'agy-theme-pure-' + version + '.tgz';
   const asset = release.assets?.find(item => item.name === name);
-  if (!asset || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw pluginError('update.error.missingAsset');
-  if (!Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > maxBytes) throw pluginError('update.error.invalidSize');
+  if (!asset || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw new Error('Release 缺少安装包或 SHA-256 校验值');
+  if (!Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > maxBytes) throw new Error('安装包大小无效');
   const url = 'https://github.com/' + repo + '/releases/download/' + tag + '/' + name;
   return {status: 'available', version, notes: String(release.body || '').slice(0, 3000), url, digest: asset.digest, size: asset.size};
 }
@@ -55,7 +54,7 @@ export async function checkRelease(current, request = fetch) {
 export async function applyRelease(root, release, request = fetch) {
   await withInstallLock(async () => {
     const current = JSON.parse(await readFile(join(root, 'app', 'package.json'), 'utf8'));
-    if (!newer(release.version, current.version)) throw pluginError('update.error.versionChanged');
+    if (!newer(release.version, current.version)) throw new Error('安装版本已经变化，请重新检查更新');
     await stageAndReplace(root, release.version, async (next, stage) => {
       const response = await request(release.url, {signal: AbortSignal.timeout(60000)});
       if (!response.ok) throw Error('GitHub HTTP ' + response.status);
@@ -63,12 +62,12 @@ export async function applyRelease(root, release, request = fetch) {
       let bytes = 0;
       for await (const chunk of response.body) {
         bytes += chunk.length;
-        if (bytes > release.size) throw pluginError('update.error.tooLarge');
+        if (bytes > release.size) throw new Error('安装包超过预期大小');
         chunks.push(chunk);
       }
       const buffer = Buffer.concat(chunks);
       if (bytes !== release.size || 'sha256:' + createHash('sha256').update(buffer).digest('hex') !== release.digest)
-        throw pluginError('update.error.checksum');
+        throw new Error('安装包 SHA-256 校验失败');
       const archive = join(stage, 'release.tgz');
       await writeFile(archive, buffer);
       // npm pack puts regular files under package/. Reject links and special entries.
@@ -77,7 +76,7 @@ export async function applyRelease(root, release, request = fetch) {
       const {stdout: types} = await tar('-tvzf', archive);
       if (!names.trimEnd().split(/\r?\n/).every(name => /^package\/(?:[\w.@-]+\/)*[\w.@-]+\/?$/.test(name) &&
           !name.split('/').some(part => part === '.' || part === '..')) ||
-          !types.trimEnd().split(/\r?\n/).every(line => /^[-d]/.test(line))) throw pluginError('update.error.invalidArchive');
+          !types.trimEnd().split(/\r?\n/).every(line => /^[-d]/.test(line))) throw new Error('安装包目录结构无效');
       await tar('-xzf', archive, '-C', next, '--strip-components', '1', '--no-same-owner', '--no-same-permissions');
     });
   }, root);

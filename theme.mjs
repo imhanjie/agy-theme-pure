@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Load the workbench theme and its local display-language preference.
+// Load the workbench theme and its preferences.
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import {portFile, isWorkbenchPage, launchAntigravity, listenPipe, ensurePlatformAndNode, samePath, windows} from './platform.mjs';
 import {serveWindowsAgent, spawnWindowsAgent} from './windows-agent.mjs';
@@ -14,8 +14,7 @@ import {applyRelease, automaticUpdateChecks, checkRelease} from './updater.mjs';
 import {createPromptStore} from './prompt-store.mjs';
 import {createSessionUsageReader} from './session-usage.mjs';
 import {createAudioMeter} from './audio-meter.mjs';
-import { normalizePreference, systemDefaultLocale } from './preferences.mjs';
-import {locales, formatMessage} from './i18n.mjs';
+import { normalizePreference } from './preferences.mjs';
 import initialPalettes from './palettes.json' with {type: 'json'};
 import { spinnerOptions, spinnerStyles } from './spinners.mjs';
 import { themeWorkbenchResource } from './workbench-resource.mjs';
@@ -28,7 +27,7 @@ if (args.has('--help') || args.has('-h')) {
     '',
     '选项：',
     '  --no-launch   不自动打开 Antigravity，仅等待并连接已开启调试端口的窗口',
-    '  --no-watch    仅在启动时读取主题与词典文件，不持续轮询磁盘变更',
+    '  --no-watch    仅在启动时读取主题文件，不持续轮询磁盘变更',
     '  -h, --help    显示帮助信息'
   ].join('\n'));
   process.exit(0);
@@ -91,7 +90,7 @@ async function handleUpdate(action, automatic = false) {
     }
   } catch (error) {
     candidate = undefined;
-    setUpdate('error', {errorId: error.messageId, errorValues: error.messageValues, detail: error.cause?.code || error.message});
+    setUpdate('error', {detail: error.message});
   }
 }
 
@@ -115,7 +114,6 @@ async function renderer(page) {
   let next = 0;
   let mainContext;
   let frameId;
-  const loadedLocales = new Set();
   let audioFlushTimer;
   let lastSentBands;
   function close() {
@@ -136,7 +134,7 @@ async function renderer(page) {
       workbenchResourceSeen = true;
       themeEnabledAtLoad = preference.enabled;
       themeWorkbenchResource(command, event, workbenchResource, warning => console.warn(warning), preference.palette, palettes, preference.enabled)
-        .catch(error => report('工作台默认配色和菜单翻译加载失败：' + error.message));
+        .catch(error => report('工作台默认配色加载失败：' + error.message));
     }
     if (msg.method === 'Runtime.executionContextCreated' && event.context.auxData?.isDefault &&
         event.context.auxData.frameId === frameId && event.context.origin === origin)
@@ -144,7 +142,6 @@ async function renderer(page) {
     if (msg.method === 'Runtime.executionContextsCleared' ||
         (msg.method === 'Runtime.executionContextDestroyed' && event.executionContextId === mainContext)) {
       mainContext = undefined;
-      loadedLocales.clear();
       lastSentBands = undefined;
     }
     if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
@@ -152,14 +149,9 @@ async function renderer(page) {
       void respondToPrompts(event);
     }
     if (msg.method === 'Runtime.bindingCalled' && event.executionContextId === mainContext &&
-        event.name === '__agyPureSaveLanguage' && event.payload.length < 512) {
+        event.name === '__agyPureSavePreference' && event.payload.length < 512) {
       try {
-        const parsed = JSON.parse(event.payload);
-        const normalized = normalizePreference(parsed, palettes);
-        remember(parsed).catch(error => report('插件偏好暂未写入：' + error.message));
-        if (normalized && normalized.locale !== 'en' && !loadedLocales.has(normalized.locale) && cachedAssets?.catalogJson?.[normalized.locale]) {
-          void ensureCatalog(normalized.locale, cachedAssets).catch(() => {});
-        }
+        remember(JSON.parse(event.payload)).catch(error => report('插件偏好暂未写入：' + error.message));
       } catch { /* ignore non-preference payloads */ }
     }
     if (msg.method === 'Runtime.bindingCalled' && mainContext != null && event.executionContextId === mainContext &&
@@ -208,7 +200,7 @@ async function renderer(page) {
     await command('Fetch.enable', {patterns:[{urlPattern:workbenchResource, resourceType:'Script', requestStage:'Response'}]});
     frameId = (await command('Page.getFrameTree', {})).frameTree.frame.id;
     await command('Runtime.enable', {});
-    await command('Runtime.addBinding', {name: '__agyPureSaveLanguage'});
+    await command('Runtime.addBinding', {name: '__agyPureSavePreference'});
     await command('Runtime.addBinding', {name: '__agyPureUpdate'});
     await command('Runtime.addBinding', {name: '__agyPurePrompts'});
   } catch (error) {
@@ -280,15 +272,8 @@ async function renderer(page) {
     } catch { /* the card or its window may have closed during the read */ }
     finally { readingUsage = false; }
   }
-  async function ensureCatalog(locale, assets) {
-    if (!locale || locale === 'en' || loadedLocales.has(locale) || !assets?.catalogJson?.[locale]) return;
-    await evaluate(`if (globalThis.__agyPureLanguage && !globalThis.__agyPureLanguage.hasCatalog?.(${JSON.stringify(locale)})) globalThis.__agyPureLanguage.loadCatalog?.(${JSON.stringify(locale)}, ${assets.catalogJson[locale]})`);
-    loadedLocales.add(locale);
-  }
-  return { origin, socket, close, evaluate, sendAudio, setAudioFocused, refreshUsage, ensureCatalog,
-    markCatalog(locale) { if (locale && locale !== 'en') loadedLocales.add(locale); },
-    dropCatalog(locale) { loadedLocales.delete(locale); },
-    resetCatalogs(locale) { loadedLocales.clear(); lastSentBands = undefined; if (locale && locale !== 'en') loadedLocales.add(locale); },
+  return { origin, socket, close, evaluate, sendAudio, setAudioFocused, refreshUsage,
+    resetAudio() { lastSentBands = undefined; },
     audioWanted: false,
     async reloadIfThemeChanged(enabled) {
       if (themeEnabledAtLoad === enabled) return false;
@@ -315,7 +300,7 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') console.warn('插件偏好读取失败，暂用默认设置。');
 }
-preference ??= normalizePreference({locale: systemDefaultLocale(), time: 0});
+preference ??= normalizePreference({time: 0});
 
 function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -372,7 +357,7 @@ function remember(value) {
 
 let cachedAssets;
 let cachedStamp;
-const assetNames = ['sidebar.css', 'sidebar.js', 'language.js', 'settings.js', 'prompts.js', 'package.json', 'palettes.json', ...locales.map(locale => locale + '.json')];
+const assetNames = ['sidebar.css', 'sidebar.js', 'settings.js', 'prompts.js', 'package.json', 'palettes.json'];
 const assetUrls = assetNames.map(file => new URL(file, import.meta.url));
 function paletteStyles(themes) {
   function rule(selector, colors) {
@@ -399,45 +384,28 @@ async function readAssets() {
     stamp = stats.map(info => info.mtimeMs + ':' + info.size).join('|');
     if (cachedAssets && stamp === cachedStamp) return cachedAssets;
   }
-  const [stylesheet, sidebar, language, settings, prompts, manifest, paletteSource, ...translations] = await Promise.all(
+  const [stylesheet, sidebar, settings, prompts, manifest, paletteSource] = await Promise.all(
     assetUrls.map(url => readFile(url, 'utf8')));
   const {version: pluginVersion} = JSON.parse(manifest);
   palettes = JSON.parse(paletteSource);
   const options = Object.fromEntries(Object.entries(palettes).map(([id, {label, colors}]) => [id, {label, canvas: colors.canvas}]));
   const css = paletteStyles(palettes) + '\n' + stylesheet + '\n:root[data-agy-pure-sidebar]{--agy-planning-orb:url("data:image/png;base64,' + planningOrb + '")}\n' + spinnerCss;
-  const hash = createHash('sha256').update(css).update(sidebar).update(language).update(settings).update(prompts)
-    .update(paletteSource).update(JSON.stringify(spinnerOptionMap)).update(normalizePreference.toString()).update(formatMessage.toString()).update(pluginVersion);
-  for (const translation of translations) hash.update(translation);
+  const hash = createHash('sha256').update(css).update(sidebar).update(settings).update(prompts)
+    .update(paletteSource).update(JSON.stringify(spinnerOptionMap)).update(normalizePreference.toString()).update(pluginVersion);
   const version = hash.digest('hex');
   cachedStamp = stamp;
   if (cachedAssets?.version === version) return cachedAssets;
-  const catalogs = Object.fromEntries(locales.map((locale, i) => [locale, JSON.parse(translations[i])]));
-  const catalogJson = Object.fromEntries(locales.map(locale => [locale, JSON.stringify(catalogs[locale])]));
-  const enPluginJson = JSON.stringify({plugin: catalogs.en.plugin});
-  cachedAssets = {css, sidebar, language, settings, prompts, catalogJson, enPluginJson, version, pluginVersion, options, spinners: spinnerOptionMap};
+  cachedAssets = {css, sidebar, settings, prompts, version, pluginVersion, options, spinners: spinnerOptionMap};
   return cachedAssets;
 }
 
-function initialCatalogSource(assets, locale) {
-  if (locale && locale !== 'en' && assets.catalogJson[locale]) {
-    return `{"en":${assets.enPluginJson},${JSON.stringify(locale)}:${assets.catalogJson[locale]}}`;
-  }
-  return `{"en":${assets.catalogJson.en}}`;
-}
-
-function bundle(assets, locale = preference.locale) {
-  const { css, sidebar, language, settings, prompts, version, pluginVersion, options, spinners } = assets;
-  const catalogSource = initialCatalogSource(assets, locale);
+function bundle(assets) {
+  const { css, sidebar, settings, prompts, version, pluginVersion, options, spinners } = assets;
   const source = `(()=>{if (!document.body || !document.querySelector('.agy-shell,.settings-modal-container')) return null;
     const version = ${JSON.stringify(version)};
-    const catalogs = ${catalogSource};
-    const formatMessage = ${formatMessage};
-    const localize = (locale, id, values) => formatMessage(catalogs[locale]?.plugin[id] ?? catalogs.en.plugin[id], values);
     ${settings}
-    ${language}
-    const mountTheme = ${preference.enabled ? `() => (${sidebar})(${JSON.stringify(css)}, version, localize, (${prompts}))` : 'null'};
-    mountWorkbench(${JSON.stringify(preference)}, version, (${normalizePreference}), ${JSON.stringify(options)}, ${JSON.stringify(spinners)}, ${JSON.stringify(pluginVersion)},
-      localize, themeEnabled => createWorkbenchText(catalogs, localize, formatMessage, themeEnabled), mountTheme, catalogs);
+    const mountTheme = ${preference.enabled ? `() => (${sidebar})(${JSON.stringify(css)}, version, (${prompts}))` : 'null'};
+    mountWorkbench(${JSON.stringify(preference)}, version, (${normalizePreference}), ${JSON.stringify(options)}, ${JSON.stringify(spinners)}, ${JSON.stringify(pluginVersion)}, mountTheme);
     return version;})()`;
   return source;
 }
@@ -509,32 +477,25 @@ try {
         }
         const session = sessions.get(url);
         const state = await session.evaluate(`(()=>{
-          const lang = globalThis.__agyPureLanguage, theme = globalThis.__agyPureSidebar;
-          return {version: lang?.version, preference: lang?.preference, updateRevision: lang?.updateRevision,
-            hasCatalog: lang?.hasCatalog?.(lang?.preference?.locale),
+          const settings = globalThis.__agyPureSettings, theme = globalThis.__agyPureSidebar;
+          return {version: settings?.version, preference: settings?.preference, updateRevision: settings?.updateRevision,
             wantsAudio: theme?.wantsAudio?.(), focused: document.hasFocus(), usageRequest: theme?.usageRequest?.(),
-            sidebarReady: lang?.preference.enabled === false || theme?.nav?.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
+            sidebarReady: settings?.preference.enabled === false || theme?.nav?.isConnected || !document.querySelector('[data-testid="sidebar-split"] [role=navigation]')};
         })()`);
         await remember(state.preference);
         if (await session.reloadIfThemeChanged(preference.enabled)) continue;
         if (state.version !== assets.version || !state.sidebarReady) {
-          if (!await session.evaluate(bundle(assets, preference.locale))) continue;
-          session.resetCatalogs(preference.locale);
+          if (!await session.evaluate(bundle(assets))) continue;
+          session.resetAudio();
         } else {
-          if (state.hasCatalog) session.markCatalog(state.preference?.locale);
-          else if (state.preference?.locale) session.dropCatalog(state.preference.locale);
           const needsSync = state.preference?.time < preference.time || (state.preference?.time === preference.time &&
-            ['enabled', 'locale', 'palette', 'spinner', 'smoothing', 'composerGlow', 'showContextUsage', 'showGeminiQuota', 'quotaStyle', 'audioVisualizer', 'autoCheckUpdates'].some(key => state.preference[key] !== preference[key]));
-          const targetLocale = preference.locale;
-          if (targetLocale !== 'en' && (!state.hasCatalog || (needsSync && state.preference?.locale !== targetLocale))) {
-            await session.ensureCatalog(targetLocale, assets);
-          }
+            Object.keys(preference).some(key => state.preference[key] !== preference[key]));
           if (needsSync) {
-            await session.evaluate(`globalThis.__agyPureLanguage.sync(${JSON.stringify(preference)})`);
+            await session.evaluate(`globalThis.__agyPureSettings.sync(${JSON.stringify(preference)})`);
           }
         }
         if (state.updateRevision !== updateState.revision || state.version !== assets.version || !state.sidebarReady) {
-          await session.evaluate(`globalThis.__agyPureLanguage?.setUpdateState(${JSON.stringify(updateState)})`);
+          await session.evaluate(`globalThis.__agyPureSettings?.setUpdateState(${JSON.stringify(updateState)})`);
         }
         const wantsAudio = Boolean(preference.enabled && state.wantsAudio && preference.audioVisualizer);
         session.setAudioFocused(state.focused);
@@ -544,14 +505,14 @@ try {
         }
         if (session.audioStatus !== audioMeter.status || state.version !== assets.version) {
           session.audioStatus = audioMeter.status;
-          await session.evaluate(`globalThis.__agyPureLanguage?.setAudioStatus?.(${JSON.stringify(session.audioStatus)})`);
+          await session.evaluate(`globalThis.__agyPureSettings?.setAudioStatus?.(${JSON.stringify(session.audioStatus)})`);
         }
         if (preference.enabled) void session.refreshUsage(state.usageRequest);
         count++;
       }
       audioMeter.sync(preference.enabled && preference.audioVisualizer, [...sessions.values()].some(s => s.audioWanted));
       report(count
-        ? `已加载工作台主题和语言设置（${count} 个窗口）${watchFiles ? '，正在监听文件变化。' : '。'}`
+        ? `已加载工作台主题（${count} 个窗口）${watchFiles ? '，正在监听文件变化。' : '。'}`
         : '等待 Antigravity 工作台打开…');
     } catch (error) {
       audioMeter.sync(preference.audioVisualizer, false);
@@ -564,7 +525,7 @@ try {
   scheduleUpdates(false);
   audioMeter.sync(false, false);
   await Promise.allSettled([...sessions.values()].map(async session => {
-    try { await session.evaluate('globalThis.__agyPureLanguage?.remove(); globalThis.__agyPureSidebar?.remove()'); }
+    try { await session.evaluate('globalThis.__agyPureSettings?.remove(); globalThis.__agyPureSidebar?.remove()'); }
     finally { session.close(); }
   }));
   await saving;

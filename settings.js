@@ -1,6 +1,5 @@
 // Mounted inside the host settings dialog. The native sidebar and close button stay in place.
-function createSettings(pluginVersion, palettes, spinners, getPreference, save, localize) {
-  const t = (id, values) => localize(getPreference().locale, id, values);
+function createSettings(pluginVersion, palettes, spinners, getPreference, save) {
   let view;
   let openOnMount = false;
   let audioStatus = 'idle';
@@ -17,22 +16,21 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     const busy = ['checking', 'installing', 'restarting'].includes(status);
     const apply = status === 'available';
     view.action.disabled = busy || release.revision < 0 || (apply && !managed);
-    view.action.textContent = apply ? t('update.install') : t('update.check');
+    view.action.textContent = apply ? '立即更新' : '检查更新';
     const messages = {
-      idle: justUpdated ? t('update.complete') : '',
-      checking: t('update.checking'),
-      current: t('update.current'),
-      unpublished: t('update.unpublished'),
-      available: t('update.available', {version}) +
-        (managed ? '' : t('update.managedOnly')),
-      installing: t('update.installing'),
-      restarting: t('update.restarting'),
-      error: t('update.failed') + (release.errorId ? t(release.errorId, release.errorValues) : detail || '')
+      idle: justUpdated ? '更新成功' : '',
+      checking: '正在检查…',
+      current: '已是最新版本',
+      unpublished: '尚无可用的正式发布版',
+      available: `可升级到 v${version}` +
+        (managed ? '' : '（请在正式安装版中升级）'),
+      installing: '正在下载并安装…',
+      restarting: '正在重启插件…',
+      error: '更新失败，可重新检查。' + (detail || '')
     };
     view.status.textContent = messages[status] || '';
     view.notes.hidden = !apply;
-    view.notes.querySelector('summary').textContent = t('update.notes');
-    view.notes.querySelector('div').textContent = notes || t('update.noNotes');
+    view.notes.querySelector('div').textContent = notes || '此版本未提供更新说明。';
   }
 
   function show(active, fromAccount = false) {
@@ -78,61 +76,40 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
 
   function update() {
     if (!view) return;
-    const {enabled, locale, smoothing, palette, spinner, composerGlow, showContextUsage, showGeminiQuota, quotaStyle, audioVisualizer} = getPreference();
-    const title = t('settings.menuLabel');
-    view.button.textContent = title;
-    view.page.querySelector('#agy-plugin-settings-heading').textContent = title;
-    view.page.querySelector('#agy-plugin-version-label').textContent = t('settings.version');
-    view.page.querySelector('[for="agy-interface-language"]').textContent = t('settings.displayLanguage');
-    view.page.querySelector('[for="agy-font-smoothing"]').textContent = t('settings.fontSmoothing');
-    view.page.querySelector('[for="agy-color-palette"]').textContent = t('settings.colorScheme');
-    view.page.querySelector('#agy-tool-spinner-label').textContent = t('settings.toolSpinner');
-    view.enabled.labels[0].textContent = t('settings.enablePure');
+    const {enabled, smoothing, palette, spinner, composerGlow, showContextUsage, showGeminiQuota, quotaStyle, audioVisualizer, autoCheckUpdates} = getPreference();
     view.enabled.checked = enabled;
-    view.page.querySelector('#agy-reload-hint').textContent = t('settings.reloadHint');
     for (const control of [view.smoothing, view.palette, view.spinnerTrigger, view.glow, view.contextUsage, view.geminiQuota, view.audio, view.autoCheck])
       control.closest('.agy-setting').hidden = !enabled;
     if (!enabled) view.closeSpinnerMenu?.();
-    view.language.value = locale;
     view.smoothing.checked = smoothing;
-    view.glow.labels[0].textContent = t('settings.composerGlow');
     view.glow.checked = composerGlow;
-    view.page.querySelector('[for="agy-show-context-usage"]').textContent = t('settings.contextUsage');
-    view.page.querySelector('[for="agy-show-gemini-quota"]').textContent = t('settings.sidebarGeminiQuota');
     view.contextUsage.checked = showContextUsage;
     view.geminiQuota.checked = showGeminiQuota;
     view.quotaStyle.closest('.agy-setting').hidden = !enabled || !showGeminiQuota;
-    view.quotaStyle.labels[0].textContent = t('settings.quotaStyle');
-    view.quotaStyle.options[0].textContent = t('settings.quotaTicks');
-    view.quotaStyle.options[1].textContent = t('settings.quotaLine');
     view.quotaStyle.value = quotaStyle;
-    view.autoCheck.checked = getPreference().autoCheckUpdates;
-    view.autoCheck.labels[0].textContent = t('settings.autoCheckUpdates');
+    view.autoCheck.checked = autoCheckUpdates;
     view.audio.checked = audioVisualizer;
-    view.audio.labels[0].textContent = t('settings.audioVisualizer');
     const hint = {
-      unsupported: t('audio.unsupported'),
-      unavailable: t('audio.unavailable'),
-      'build-error': t('audio.buildError'),
-      starting: t('audio.starting')
+      unsupported: '需要 macOS 14.2 或更新版本。',
+      unavailable: '系统音频不可用。请检查系统音频录制权限，然后关闭并重新开启此项。',
+      'build-error': '无法启动音频组件。源码安装请先安装 Xcode 命令行工具。',
+      starting: '正在启动，请按 macOS 提示允许系统音频录制。'
     };
     if (/^Win/.test(navigator.platform)) {
-      hint.starting = t('audio.windowsStarting');
-      hint.unavailable = t('audio.windowsUnavailable');
-      hint['build-error'] = t('audio.windowsBuildError');
+      hint.starting = '正在启动音频可视化…';
+      hint.unavailable = '请检查默认声音输出设备，再关闭并重新开启此项。';
+      hint['build-error'] = '无法编译音频组件，请检查 Windows 的 .NET Framework 安装。';
     }
     view.audioHint.textContent = (audioVisualizer && hint[audioStatus]) ||
-      t('audio.description');
-    for (const option of view.palette.options) option.textContent = palettes[option.value].label[locale];
+      '让会话轨道随系统播放的声音跳动。音频仅在本机处理。';
     view.palette.value = palette;
     const currentSpinner = spinners[spinner] ? spinner : 'orb';
     view.spinnerPreview.dataset.spinner = currentSpinner;
-    view.spinnerText.textContent = spinners[currentSpinner].label[locale] ?? spinners[currentSpinner].label.en;
+    view.spinnerText.textContent = spinners[currentSpinner].label;
     for (const option of view.spinnerOptions) {
       const id = option.dataset.value;
       const selected = id === currentSpinner;
       option.setAttribute('aria-selected', String(selected));
-      option.querySelector('.agy-spinner-option-name').textContent = spinners[id].label[locale] ?? spinners[id].label.en;
     }
     updateRelease();
   }
@@ -152,6 +129,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     button.type = 'button';
     button.className = 'w-full rounded-lg px-2 py-1 text-left text-secondary-foreground hover:bg-sidebar-muted';
     button.setAttribute('aria-controls', 'agy-plugin-settings-page');
+    button.textContent = 'Pure 主题设置';
     entry.append(button);
 
     const page = document.createElement('section');
@@ -160,22 +138,14 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     page.hidden = true;
     page.setAttribute('aria-labelledby', 'agy-plugin-settings-heading');
     page.innerHTML = `<div class="mx-auto w-full max-w-2xl">
-      <h2 id="agy-plugin-settings-heading" class="text-2xl font-semibold" tabindex="-1"></h2>
-      <div class="agy-setting"><div><label for="agy-enable-pure"></label><div id="agy-reload-hint" class="text-sm text-muted-foreground"></div></div>
+      <h2 id="agy-plugin-settings-heading" class="text-2xl font-semibold" tabindex="-1">Pure 主题设置</h2>
+      <div class="agy-setting"><div><label for="agy-enable-pure">启用 Pure 外观</label><div id="agy-reload-hint" class="text-sm text-muted-foreground">切换后，工作台窗口会重新载入一次。</div></div>
         <input id="agy-enable-pure" type="checkbox" role="switch" aria-describedby="agy-reload-hint"></div>
-      <div class="agy-setting"><label for="agy-interface-language"></label>
-        <select id="agy-interface-language">
-          <option value="en" lang="en">English</option>
-          <option value="zh-CN" lang="zh-CN">简体中文</option>
-          <option value="zh-TW" lang="zh-TW">繁體中文</option>
-          <option value="ja" lang="ja">日本語</option>
-          <option value="ko" lang="ko">한국어</option>
-        </select></div>
-      <div class="agy-setting"><label for="agy-font-smoothing"></label>
+      <div class="agy-setting"><label for="agy-font-smoothing">macOS 字体平滑</label>
         <input id="agy-font-smoothing" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><label for="agy-color-palette"></label>
+      <div class="agy-setting"><label for="agy-color-palette">配色方案</label>
         <select id="agy-color-palette"></select></div>
-      <div class="agy-setting"><span id="agy-tool-spinner-label"></span>
+      <div class="agy-setting"><span id="agy-tool-spinner-label">工具调用动画</span>
         <div class="agy-spinner-picker">
           <button type="button" id="agy-tool-spinner" class="agy-spinner-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="agy-tool-spinner-label agy-tool-spinner-text">
             <span class="agy-spinner-preview" aria-hidden="true"></span>
@@ -184,25 +154,25 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
           </button>
           <div id="agy-tool-spinner-menu" class="agy-spinner-menu" role="listbox" aria-labelledby="agy-tool-spinner-label" hidden></div>
         </div></div>
-      <div class="agy-setting"><label for="agy-composer-glow"></label>
+      <div class="agy-setting"><label for="agy-composer-glow">输入框动效</label>
         <input id="agy-composer-glow" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><label for="agy-show-context-usage"></label>
+      <div class="agy-setting"><label for="agy-show-context-usage">显示上下文使用情况</label>
         <input id="agy-show-context-usage" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><label for="agy-show-gemini-quota"></label>
+      <div class="agy-setting"><label for="agy-show-gemini-quota">侧边显示额度用量</label>
         <input id="agy-show-gemini-quota" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><label for="agy-quota-style"></label>
-        <select id="agy-quota-style"><option value="ticks"></option><option value="line"></option></select></div>
-      <div class="agy-setting"><div><label for="agy-audio-visualizer"></label>
+      <div class="agy-setting"><label for="agy-quota-style">额度进度样式</label>
+        <select id="agy-quota-style"><option value="ticks">分段刻度</option><option value="line">细线</option></select></div>
+      <div class="agy-setting"><div><label for="agy-audio-visualizer">音频可视化</label>
         <div id="agy-audio-hint" class="text-sm text-muted-foreground" role="status"></div></div>
         <input id="agy-audio-visualizer" type="checkbox" role="switch" aria-describedby="agy-audio-hint"></div>
       <div class="agy-setting"><span>GitHub</span>
         <a href="https://github.com/imhanjie/agy-theme-pure" target="_blank" rel="noopener noreferrer">github.com/imhanjie/agy-theme-pure</a></div>
-      <div class="agy-setting"><label for="agy-auto-check-updates"></label>
+      <div class="agy-setting"><label for="agy-auto-check-updates">自动检查更新</label>
         <input id="agy-auto-check-updates" type="checkbox" role="switch"></div>
-      <div class="agy-setting"><span id="agy-plugin-version-label"></span>
+      <div class="agy-setting"><span>当前版本</span>
         <div class="agy-update-actions"><span id="agy-plugin-version"></span><button type="button" id="agy-update-action"></button></div></div>
       <div role="status" tabindex="-1" class="agy-update-status"></div>
-      <details class="agy-update-notes" hidden><summary></summary><div></div></details>
+      <details class="agy-update-notes" hidden><summary>查看更新说明</summary><div></div></details>
     </div>`;
     page.querySelector('#agy-plugin-version').textContent = 'v' + pluginVersion;
     const style = document.createElement('style');
@@ -270,11 +240,10 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     const audio = page.querySelector('#agy-audio-visualizer');
     const audioHint = page.querySelector('#agy-audio-hint');
     audio.addEventListener('change', () => save({audioVisualizer: audio.checked}));
-    const language = page.querySelector('#agy-interface-language');
     const smoothing = page.querySelector('#agy-font-smoothing');
     if (/^Win/.test(navigator.platform)) smoothing.closest('.agy-setting').style.display = 'none';
     const palette = page.querySelector('#agy-color-palette');
-    for (const id of Object.keys(palettes)) palette.add(new Option(palettes[id].label.en, id));
+    for (const id of Object.keys(palettes)) palette.add(new Option(palettes[id].label, id));
     const spinnerPicker = page.querySelector('.agy-spinner-picker');
     const spinnerTrigger = page.querySelector('#agy-tool-spinner');
     const spinnerPreview = spinnerTrigger.querySelector('.agy-spinner-preview');
@@ -289,6 +258,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
       option.setAttribute('aria-selected', 'false');
       option.dataset.value = id;
       option.innerHTML = `<span class="agy-spinner-preview" data-spinner="${id}" aria-hidden="true"></span><span class="agy-spinner-option-name"></span><svg class="agy-spinner-check" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8.5 3.3 3.2L13 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      option.querySelector('.agy-spinner-option-name').textContent = spinners[id].label;
       option.addEventListener('click', () => {
         save({spinner: id});
         closeSpinnerMenu(true);
@@ -360,7 +330,6 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     const geminiQuota = page.querySelector('#agy-show-gemini-quota');
     const quotaStyle = page.querySelector('#agy-quota-style');
     quotaStyle.addEventListener('change', () => save({quotaStyle: quotaStyle.value}));
-    language.addEventListener('change', () => save({locale: language.value}));
     smoothing.addEventListener('change', () => save({smoothing: smoothing.checked}));
     palette.addEventListener('change', () => save({palette: palette.value}));
     contextUsage.addEventListener('change', () => save({showContextUsage: contextUsage.checked}));
@@ -368,7 +337,7 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
     const onNavigate = event => {
       if (!page.hidden && !entry.contains(event.target) && event.target.closest('button, a, input')) show(false);
     };
-    view = {sidebar, content, entry, button, page, style, enabled, language, smoothing, palette, spinnerTrigger, spinnerPreview, spinnerText, spinnerMenu, spinnerOptions, closeSpinnerMenu, onDocumentPointerDown, onDocumentKeyDown, glow, contextUsage, geminiQuota, quotaStyle, audio, audioHint, autoCheck, action, status, notes, onNavigate};
+    view = {sidebar, content, entry, button, page, style, enabled, smoothing, palette, spinnerTrigger, spinnerPreview, spinnerText, spinnerMenu, spinnerOptions, closeSpinnerMenu, onDocumentPointerDown, onDocumentKeyDown, glow, contextUsage, geminiQuota, quotaStyle, audio, audioHint, autoCheck, action, status, notes, onNavigate};
     button.addEventListener('click', () => show(true));
     sidebar.addEventListener('click', onNavigate, true);
     document.head.append(style);
@@ -403,27 +372,29 @@ function createSettings(pluginVersion, palettes, spinners, getPreference, save, 
 }
 
 // Keep settings and shared preferences available even when the workbench is otherwise untouched.
-function mountWorkbench(preference, version, normalizePreference, palettes, spinners, pluginVersion, localize, createText, mountTheme, catalogs) {
-  const previous = window.__agyPureLanguage;
+function mountWorkbench(preference, version, normalizePreference, palettes, spinners, pluginVersion, mountTheme) {
+  const previous = window.__agyPureSettings;
   if (previous?.version === version) {
     previous.sync(preference);
     return;
   }
   previous?.remove();
-  const key = 'agy-pure:display-language';
+  // An already open window may still have the previous renderer attached.
+  window.__agyPureLanguage?.remove();
+  const key = 'agy-pure:preferences';
+  const legacyKey = 'agy-pure:display-language';
   let pref = preference;
   try {
-    const saved = normalizePreference(JSON.parse(localStorage.getItem(key)), palettes);
+    const saved = normalizePreference(JSON.parse(localStorage.getItem(key) ?? localStorage.getItem(legacyKey)), palettes);
     if (saved && saved.time > pref.time) pref = saved;
   } catch {}
-  let text, textUsesTheme;
   const root = document.documentElement;
   const themeAttributes = ['data-agy-palette', 'data-agy-spinner', 'data-agy-font-smoothing', 'data-agy-composer-glow',
     'data-agy-audio-visualizer', 'data-agy-context-usage', 'data-agy-gemini-quota', 'data-agy-quota-style'];
   const settings = createSettings(pluginVersion, palettes, spinners, () => pref, change => {
     sync({...pref, ...change, time: Math.max(Date.now(), pref.time + 1)});
-    window.__agyPureSaveLanguage?.(JSON.stringify(pref));
-  }, localize);
+    window.__agyPureSavePreference?.(JSON.stringify(pref));
+  });
 
   function sync(input) {
     const value = normalizePreference(input, palettes);
@@ -433,6 +404,7 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
       try {
         const json = JSON.stringify(value);
         if (localStorage.getItem(key) !== json) localStorage.setItem(key, json);
+        localStorage.removeItem(legacyKey);
       } catch {}
     }
     if (value.enabled) {
@@ -444,21 +416,11 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
       root.dataset.agyContextUsage = value.showContextUsage ? 'on' : 'off';
       root.dataset.agyGeminiQuota = value.showGeminiQuota ? 'on' : 'off';
       root.dataset.agyQuotaStyle = value.quotaStyle;
+      mountTheme?.();
     } else {
       window.__agyPureSidebar?.remove();
       for (const attr of themeAttributes) root.removeAttribute(attr);
     }
-    const translate = value.locale !== 'en';
-    if (text && (textUsesTheme !== value.enabled || !value.enabled && !translate)) {
-      text.remove();
-      text = undefined;
-    }
-    if (value.enabled || translate) {
-      textUsesTheme = value.enabled;
-      text ??= createText(value.enabled);
-      text.setLocale(translate ? value.locale : '');
-    }
-    if (value.enabled) mountTheme?.();
     settings.update();
   }
 
@@ -499,35 +461,19 @@ function mountWorkbench(preference, version, normalizePreference, palettes, spin
     }
   });
   observer.observe(document.body, {subtree:true, childList:true});
-  window.__agyPureLanguage = {
+  window.__agyPureSettings = {
     version, sync, get preference() { return pref; },
     get paletteCanvas() { return pref.enabled ? palettes[pref.palette].canvas : undefined; },
-    hasCatalog: locale => !catalogs || locale === 'en' || Boolean(catalogs[locale]?.host),
-    loadCatalog(locale, catalog) {
-      if (!catalogs || !catalog) return;
-      catalogs[locale] = catalog;
-      text?.addCatalog?.(locale, catalog);
-      if (pref.locale === locale) {
-        if (locale !== 'en') {
-          textUsesTheme = pref.enabled;
-          text ??= createText(pref.enabled);
-          text.setLocale(locale);
-        }
-        settings.update();
-      }
-    },
-    menuLabel: (id, label) => text?.menuLabel(id, label) ?? label,
     openThemeSettings: settings.open, setUpdateState: settings.setUpdateState, setAudioStatus: settings.setAudioStatus,
     get updateRevision() { return settings.revision; },
     remove() {
       cancelAnimationFrame(mountFrame);
       observer.disconnect();
       window.removeEventListener('storage', onStorage);
-      text?.remove();
       settings.remove();
       for (const attr of themeAttributes) root.removeAttribute(attr);
       root.removeAttribute('data-agy-update-available');
-      delete window.__agyPureLanguage;
+      delete window.__agyPureSettings;
     }
   };
 }

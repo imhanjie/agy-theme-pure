@@ -1,5 +1,5 @@
 // Invoked inside a verified Antigravity document by the local loader.
-function mountSidebar(css, version, localize, installPrompts) {
+function mountSidebar(css, version, installPrompts) {
   const navSelector = '[data-testid="sidebar-split"] [role="navigation"]';
   const nav = document.querySelector(navSelector);
   if (!document.querySelector('.agy-shell,.settings-modal-container')) return null;
@@ -7,7 +7,6 @@ function mountSidebar(css, version, localize, installPrompts) {
   if (previous?.version === version && previous.nav === nav) return version;
   previous?.remove();
   const root = document.documentElement;
-  const t = (id, values) => localize(root.lang, id, values);
   const style = document.createElement('style');
   style.id = 'agy-pure-sidebar-style';
   style.textContent = css;
@@ -26,11 +25,13 @@ function mountSidebar(css, version, localize, installPrompts) {
   useSystemFont();
   const fontObserver = new MutationObserver(useSystemFont);
   fontObserver.observe(body, {attributes: true, attributeFilter: ['data-agy-font']});
-  const removePrompts = installPrompts(t);
+  const removePrompts = installPrompts();
+  const removeToolMotion = installToolMotion();
   function removeTheme() {
     fontObserver.disconnect();
     if (savedFont && body.dataset.agyFont === 'system') body.dataset.agyFont = savedFont;
     removePrompts();
+    removeToolMotion();
     style.remove();
     root.removeAttribute('data-agy-pure-sidebar');
     delete globalThis.__agyPureSidebar;
@@ -40,6 +41,132 @@ function mountSidebar(css, version, localize, installPrompts) {
     return version;
   }
   const wideViewport = matchMedia('(min-width: 760px)');
+
+  function installToolMotion() {
+    const toolSummary = '[data-testid=tool-group-collapsible],[data-testid=ephemeral-tool-status],[data-testid=agent-loading]';
+    const toolLabel = `:is(${toolSummary}, [data-testid=idle-status-text]) > .animate-shimmer-text,
+      [data-testid=worked-for-collapsible] > [data-agy-live-summary]`;
+    const pendingLabels = new Set();
+    const toolRows = new Map();
+    // Remember the last rendered width, including intermediate frames during a transition.
+    const labelWidths = new WeakMap();
+    const labelSizes = new ResizeObserver(entries => {
+      for (const entry of entries) labelWidths.set(entry.target, entry.borderBoxSize[0].inlineSize);
+    });
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let labelFrame = 0;
+
+    function queueLabel(label) {
+      pendingLabels.add(label);
+      if (!labelFrame) labelFrame = requestAnimationFrame(() => refreshLabels(true));
+    }
+
+    // Measure the final caption after React finishes updating the row.
+    function refreshLabels(animate) {
+      cancelAnimationFrame(labelFrame);
+      labelFrame = 0;
+      const replaced = new Map();
+      const updatedRows = new Set();
+      for (const label of pendingLabels) updatedRows.add(label.parentElement);
+      for (const [row, state] of toolRows) {
+        // A new caption can replace the old span inside the same native button.
+        if (row.isConnected && (updatedRows.has(row) || state.label.matches(toolLabel) && state.label.isConnected)) continue;
+        if (!row.isConnected) replaced.set(state.parent, state);
+        labelSizes.unobserve(state.label);
+        state.stop?.();
+        toolRows.delete(row);
+      }
+      const candidates = [];
+      for (const label of pendingLabels) {
+        if (!label.isConnected || !label.matches(toolLabel)) continue;
+        const row = label.parentElement;
+        const last = toolRows.get(row) ?? replaced.get(row.parentElement);
+        const text = label.textContent.trim();
+        if (last?.label === label && last.text === text) continue;
+        const fromWidth = last && labelWidths.get(last.label);
+        if (last && last.label !== label) labelSizes.unobserve(last.label);
+        last?.stop?.();
+        if (label.nextElementSibling) labelSizes.observe(label, {box: 'border-box'});
+        const state = {label, text, parent: row.parentElement};
+        toolRows.set(row, state);
+        if (!animate || !text || text === last?.text || reducedMotion.matches) continue;
+        candidates.push({label, row, last, fromWidth, state});
+      }
+      pendingLabels.clear();
+      if (!candidates.length) return;
+      // Batch layout reads before writing styles and starting animations to avoid layout thrashing.
+      const measured = [];
+      for (const item of candidates) {
+        const labelRect = item.label.getBoundingClientRect();
+        if (!labelRect.width) continue;
+        const left = item.last?.text ? labelRect.left - item.row.getBoundingClientRect().left : 0;
+        measured.push({...item, toWidth: labelRect.width, left});
+      }
+      const maskImage = 'linear-gradient(to right, #0005 50%, transparent 51.5%), ' +
+        'linear-gradient(to right, black 50%, transparent 60.5%)';
+      for (const {label, row, last, fromWidth, state, toWidth, left} of measured) {
+        // Let flex layout carry the elapsed time and chevron together as the caption changes size.
+        let resize;
+        if (fromWidth > 0 && label.nextElementSibling && Math.abs(toWidth - fromWidth) >= 1) {
+          resize = label.animate([{width: fromWidth + 'px'}, {width: toWidth + 'px'}],
+            {duration: 480, easing: 'cubic-bezier(.25,.7,.25,1)'});
+        }
+        // In the recording, each glyph first appears faint, then a softer trailing edge fills it in.
+        // Both gradients turn transparent halfway across a double-width image, plus their feather.
+        // Use the final caption width so resizing the timer's flex sibling cannot speed up the sweep.
+        const revealFrame = (leadingEdge, trailingEdge) => ({
+          maskImage, maskSize: (2 * toWidth) + 'px 100%', maskRepeat: 'no-repeat',
+          maskPosition: [leadingEdge, trailingEdge].map(edge => (edge - 1) * toWidth + 'px center').join(', ')
+        });
+        const reveal = label.animate([revealFrame(-0.10, -0.43), revealFrame(1.18, 1)],
+          {duration: 560, easing: 'linear'});
+        let fade;
+        if (last?.text) {
+          row.style.setProperty('--agy-tool-label-left', left + 'px');
+          row.dataset.agyPreviousToolLabel = last.text;
+          fade = row.animate([{opacity: 1}, {opacity: 0}], {
+            pseudoElement: '::after', duration: 135, easing: 'cubic-bezier(.33,.67,.67,1)', fill: 'forwards'
+          });
+        }
+        function clearFade() {
+          fade?.cancel();
+          delete row.dataset.agyPreviousToolLabel;
+          row.style.removeProperty('--agy-tool-label-left');
+        }
+        if (fade) fade.onfinish = clearFade;
+        state.stop = () => { resize?.cancel(); reveal.cancel(); clearFade(); };
+      }
+    }
+
+    document.querySelectorAll(toolLabel).forEach(label => pendingLabels.add(label));
+    refreshLabels(false);
+    const observer = new MutationObserver(records => {
+      for (const record of records) {
+        const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+        if (!target?.isConnected || target.closest('.prose,.markdown-body,.monaco-editor,.cm-editor,.xterm,.code-line,[data-testid=terminal-surface]')) continue;
+        const label = target.closest(toolLabel);
+        if (label) queueLabel(label);
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1 || !node.isConnected) continue;
+          if (node.matches(toolLabel)) queueLabel(node);
+          if (node.firstElementChild) node.querySelectorAll(toolLabel).forEach(queueLabel);
+        }
+      }
+      if (!labelFrame && toolRows.size) {
+        for (const state of toolRows.values()) {
+          if (!state.label.isConnected || !state.label.matches(toolLabel)) { refreshLabels(false); break; }
+        }
+      }
+    });
+    observer.observe(body, {subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ['data-agy-live-summary']});
+    return () => {
+      observer.disconnect();
+      labelSizes.disconnect();
+      cancelAnimationFrame(labelFrame);
+      for (const state of toolRows.values()) state.stop?.();
+    };
+  }
 
   // Animate only the title under the pointer (or keyboard focus). Its available
   // width changes when actions appear, the sidebar resizes, or a row is recycled.
@@ -212,7 +339,7 @@ function mountSidebar(css, version, localize, installPrompts) {
       <span class="agy-avatar"></span>
       <div class="agy-account-details">
         <span class="agy-account-name font-medium"></span>
-        <span class="agy-account-email text-sm text-muted-foreground" data-agy-account-identity></span>
+        <span class="agy-account-email text-sm text-muted-foreground"></span>
       </div>
     </div>
     <button type="button" class="agy-account-settings" data-action="theme-settings" autofocus>
@@ -225,7 +352,7 @@ function mountSidebar(css, version, localize, installPrompts) {
     const themeSettings = panel.querySelector('[data-action="theme-settings"]');
     themeSettings.addEventListener('click', () => {
       panel.hidePopover();
-      window.__agyPureLanguage?.openThemeSettings(nativeSettings());
+      window.__agyPureSettings?.openThemeSettings(nativeSettings());
     });
     const settings = panel.querySelector('[data-action="settings"]');
     const gear = nativeSettings().querySelector('svg')?.cloneNode(true);
@@ -240,28 +367,24 @@ function mountSidebar(css, version, localize, installPrompts) {
     const avatars = [avatar, panel.querySelector('.agy-avatar')];
     const name = panel.querySelector('.agy-account-name');
     const email = panel.querySelector('.agy-account-email');
-    const settingsLabel = settings.querySelector('span');
-    const themeSettingsLabel = themeSettings.querySelector('span');
-    let previousUser, previousName, previousEmail, previousPhoto, previousLocale;
+    settings.querySelector('span').textContent = '设置';
+    themeSettings.querySelector('span').textContent = '主题设置';
+    button.title = '账户';
+    panel.setAttribute('aria-label', button.title);
+    let previousUser, previousName, previousEmail, previousPhoto;
     function renderAccount() {
       const user = store.getState().userStatus;
-      if (user === previousUser && previousLocale === root.lang) return;
+      if (previousName !== undefined && user === previousUser) return;
       previousUser = user;
       const address = user?.email?.trim() || '';
       const label = user?.name?.trim() || address;
       const photo = user?.profilePictureUrl || '';
-      if (label === previousName && address === previousEmail && photo === previousPhoto && previousLocale === root.lang) return;
-      previousLocale = root.lang;
-      button.title = t('account.title');
+      if (label === previousName && address === previousEmail && photo === previousPhoto) return;
       button.setAttribute('aria-label', label ? label + ', ' + button.title : button.title);
-      panel.setAttribute('aria-label', button.title);
-      settingsLabel.textContent = t('account.settings');
-      themeSettingsLabel.textContent = t('account.themeSettings');
       previousName = label;
       previousEmail = address;
       previousPhoto = photo;
-      name.toggleAttribute('data-agy-account-identity', !!label);
-      name.textContent = label || t('account.title');
+      name.textContent = label || button.title;
       name.title = label;
       email.textContent = address;
       email.title = address;
@@ -282,11 +405,9 @@ function mountSidebar(css, version, localize, installPrompts) {
     renderAccount();
     const unsubscribe = store.subscribe(renderAccount);
     footer.append(button, panel);
-    return {render: renderAccount, remove() { unsubscribe(); panel.remove(); button.remove(); }};
+    return {remove() { unsubscribe(); panel.remove(); button.remove(); }};
   }
   const accountMenu = installAccountMenu();
-  const navLanguage = new MutationObserver(() => accountMenu?.render());
-  navLanguage.observe(root, {attributes:true, attributeFilter:['lang']});
   let quotaController;
   function syncQuota() {
     if (root.dataset.agyGeminiQuota === 'on') {
@@ -314,8 +435,8 @@ function mountSidebar(css, version, localize, installPrompts) {
     icon.src = 'https://www.gstatic.com/antigravity/logos/gemini-model-icon.png';
     button.append(icon);
     const periods = [
-      {key:'5h', label:'quota.fiveHours'},
-      {key:'weekly', label:'quota.weekly'}
+      {key:'5h', label:'5 小时'},
+      {key:'weekly', label:'本周'}
     ].map(({key, label}) => {
       const group = document.createElement('span');
       const name = document.createElement('span');
@@ -341,35 +462,26 @@ function mountSidebar(css, version, localize, installPrompts) {
     const FOCUS_REFRESH_GAP_MS = 120000;
     const POLL_INTERVAL_MS = 10 * 60 * 1000;
     const RESET_SETTLE_MS = 3000;
-    const quotaFormatters = new Map();
-    const getQuotaFormatter = (locale, key, options) => {
-      const cacheKey = locale + '|' + key;
-      let formatter = quotaFormatters.get(cacheKey);
-      if (!formatter) {
-        formatter = new Intl.DateTimeFormat(locale, options);
-        quotaFormatters.set(cacheKey, formatter);
-      }
-      return formatter;
-    };
+    const resetTime = new Intl.DateTimeFormat(undefined, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+    const resetDay = new Intl.DateTimeFormat(undefined, {weekday: 'short'});
     const account = () => store?.getState().userStatus?.email;
     let previousUser = store?.getState().userStatus;
     let owner = account();
     function updatePeriodTimes() {
       const active = !document.hidden && button.matches(':hover, :focus-visible');
       const now = Date.now();
-      const space = root.lang.startsWith('zh') ? ' ' : '';
       for (const {name, label, resetAt} of periods) {
         const remaining = resetAt - now;
         const counting = active && Number.isFinite(remaining) && remaining > 0;
-        let text = t(label);
+        let text = label;
         if (counting) {
           const minutes = Math.ceil(remaining / 60000);
           const hours = Math.floor(minutes / 60);
           const days = Math.floor(hours / 24);
-          const parts = days ? [days, t('quota.dayUnit')] : [];
-          if (hours % 24) parts.push(hours % 24, t('quota.hourUnit'));
-          if (!days && minutes % 60) parts.push(minutes % 60, t('quota.minuteUnit'));
-          text = parts.join(space);
+          const parts = days ? [days, '天'] : [];
+          if (hours % 24) parts.push(hours % 24, '时');
+          if (!days && minutes % 60) parts.push(minutes % 60, '分');
+          text = parts.join(' ');
         }
         if (name.textContent !== text) name.textContent = text;
       }
@@ -377,9 +489,8 @@ function mountSidebar(css, version, localize, installPrompts) {
     for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) button.addEventListener(event, updatePeriodTimes);
     document.addEventListener('visibilitychange', updatePeriodTimes);
     function render() {
-      const localized = root.lang.startsWith('zh') || root.lang === 'ja' || root.lang === 'ko';
-      const title = t('quota.title');
-      const unavailable = t('quota.unavailable');
+      const title = '订阅额度';
+      const unavailable = '暂无额度信息';
       panel.setAttribute('aria-label', title);
       const heading = document.createElement('strong');
       heading.textContent = title;
@@ -390,8 +501,8 @@ function mountSidebar(css, version, localize, installPrompts) {
         const isGemini = /^gemini(?: models)?$/i.test(group.displayName?.trim() ?? '');
         const section = document.createElement('section');
         const isClaude = /^claude and gpt models$/i.test(group.displayName?.trim() ?? '');
-        const groupName = (isGemini && t('quota.gemini')) || (isClaude && t('quota.claudeGpt')) ||
-          group.displayName || t('quota.model');
+        const groupName = (isGemini && 'Gemini 模型') || (isClaude && 'Claude 和 GPT 模型') ||
+          group.displayName || '模型额度';
         const groupTitle = document.createElement('h3');
         groupTitle.className = 'font-medium';
         groupTitle.textContent = groupName;
@@ -406,7 +517,7 @@ function mountSidebar(css, version, localize, installPrompts) {
         const order = {'5h': 0, weekly: 1};
         const buckets = [...group.buckets].sort((a, b) => (order[a.window] ?? 2) - (order[b.window] ?? 2));
         for (const bucket of buckets) {
-          const windowName = {weekly:t('quota.thisWeek'), '5h':t('quota.fiveHours')}[bucket.window] ||
+          const windowName = {weekly:'本周', '5h':'5 小时'}[bucket.window] ||
             bucket.displayName || bucket.window || title;
           const fraction = bucket.remaining?.case === 'remainingFraction' ? bucket.remaining.value : undefined;
           const valid = !bucket.disabled && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1;
@@ -419,20 +530,16 @@ function mountSidebar(css, version, localize, installPrompts) {
           label.className = 'text-muted-foreground';
           row.append(label, amount);
           if (valid) {
-            const remaining = t('quota.remaining', {percent});
+            const remaining = `剩余 ${percent}%`;
             let detail = '';
             const ms = Number(bucket.resetTime?.seconds) * 1000;
             if (isGemini) geminiQuota.set(bucket.window, {fraction, resetAt: ms});
-            if (fraction === 1) detail = t('quota.available');
+            if (fraction === 1) detail = '可用';
             else if (Number.isFinite(ms) && ms > 0) {
               const weekly = bucket.window === 'weekly';
-              const locale = root.lang || 'en';
-              let time = getQuotaFormatter(locale, weekly && !localized ? 'wd-hm' : 'hm', {
-                weekday: weekly && !localized ? 'short' : undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-              }).format(ms);
-              if (weekly && localized) time = getQuotaFormatter(root.lang, 'wd', {weekday: 'short'}).format(ms) + ' ' + time;
-              detail = t('quota.resetsAt', {time});
-              amount.title = new Date(ms).toLocaleString(locale);
+              const time = (weekly ? resetDay.format(ms) + ' ' : '') + resetTime.format(ms);
+              detail = `${time} 重置`;
+              amount.title = new Date(ms).toLocaleString();
             }
             amount.textContent = detail ? remaining + ' · ' + detail : remaining;
             const bar = document.createElement('progress');
@@ -442,19 +549,19 @@ function mountSidebar(css, version, localize, installPrompts) {
             bar.setAttribute('aria-valuetext', remaining);
             row.append(bar);
           } else {
-            amount.textContent = bucket.disabled ? t('quota.disabled') : unavailable;
+            amount.textContent = bucket.disabled ? '未启用' : unavailable;
           }
           section.append(row);
         }
         panel.append(section);
       }
-      const state = pending ? t('quota.loading') : unavailable;
+      const state = pending ? '正在读取…' : unavailable;
       if (!panel.querySelector('section')) {
         const empty = document.createElement('small');
         empty.textContent = state;
         panel.append(empty);
       }
-      const lines = [t('quota.remainingGemini')];
+      const lines = ['Gemini 剩余额度'];
       for (const period of periods) {
         const {key, label, group, amount} = period;
         const quota = geminiQuota.get(key);
@@ -463,7 +570,7 @@ function mountSidebar(css, version, localize, installPrompts) {
         const percent = fraction === undefined ? null : Math.round(fraction * 100) + '%';
         amount.textContent = percent ?? '—';
         group.style.setProperty('--agy-quota-level', percent);
-        lines.push(t(label) + '  ' + (percent ?? state));
+        lines.push(label + '  ' + (percent ?? state));
       }
       updatePeriodTimes();
       button.setAttribute('aria-label', lines.join('，'));
@@ -569,8 +676,6 @@ function mountSidebar(css, version, localize, installPrompts) {
     panel.addEventListener('toggle', () => {
       if (panel.matches(':popover-open')) refresh({force: true, bypassCache: true});
     });
-    const language = new MutationObserver(render);
-    language.observe(root, {attributes:true, attributeFilter:['lang']});
     document.addEventListener('visibilitychange', onForeground);
     window.addEventListener('focus', onForeground);
     const interval = setInterval(pollRefresh, POLL_INTERVAL_MS);
@@ -583,7 +688,6 @@ function mountSidebar(css, version, localize, installPrompts) {
         clearTimeout(resetTimer);
         clearInterval(interval);
         unsubscribe?.();
-        language.disconnect();
         document.removeEventListener('visibilitychange', updatePeriodTimes);
         document.removeEventListener('visibilitychange', onForeground);
         window.removeEventListener('focus', onForeground);
@@ -622,8 +726,8 @@ function mountSidebar(css, version, localize, installPrompts) {
       panel.append(row);
       return (name, ratio, prefix, groups) => {
         const value = ratio === null ? null : Math.max(0, Math.min(100, ratio * 100));
-        let text = t('usage.noData');
-        if (value !== null) text = prefix + value.toLocaleString(root.lang || 'en', {maximumFractionDigits: 1}) + '%';
+        let text = '暂无数据';
+        if (value !== null) text = prefix + value.toLocaleString(undefined, {maximumFractionDigits: 1}) + '%';
         if (label.textContent !== name) label.textContent = name;
         if (amount.textContent !== text) amount.textContent = text;
         if (bar.value !== (value ?? 0)) bar.value = value ?? 0;
@@ -649,23 +753,23 @@ function mountSidebar(css, version, localize, installPrompts) {
     const context = metric();
     const breakdown = document.createElement('details');
     breakdown.className = 'agy-context-breakdown text-sm';
-    breakdown.innerHTML = '<summary><span></span><span></span></summary><table><thead><tr><th scope="col"></th><th scope="col"></th><th scope="col"></th></tr></thead><tbody></tbody></table>';
+    breakdown.innerHTML = '<summary><span>明细</span><span></span></summary><table><thead><tr><th scope="col">类别</th><th scope="col">用量</th><th scope="col">占已用</th></tr></thead><tbody></tbody></table>';
     panel.append(breakdown);
     const [summary, table] = breakdown.children;
-    const [detailsLabel, actionLabel] = summary.children;
+    const actionLabel = summary.lastElementChild;
     const categories = new Map([
-      ['System Prompt', ['usage.group.systemPrompt', 'light-dark(#8067b3, #b59cde)']],
-      ['Subagents', ['usage.group.subagents', 'light-dark(#ac5d88, #d795b9)']],
-      ['Skills', ['usage.group.skills', 'light-dark(#4c875c, #88be96)']],
-      ['Plugins', ['usage.group.plugins', 'light-dark(#b46e39, #e2a474)']],
-      ['Rules', ['usage.group.rules', 'light-dark(#aa8734, #d7b560)']],
-      ['Tools', ['usage.group.tools', 'light-dark(#338987, #75bfbb)']],
-      ['Chat Messages', ['usage.group.chatMessages', 'light-dark(#537cc0, #91b3ed)']]
+      ['System Prompt', ['系统提示词', 'light-dark(#8067b3, #b59cde)']],
+      ['Subagents', ['子代理', 'light-dark(#ac5d88, #d795b9)']],
+      ['Skills', ['技能', 'light-dark(#4c875c, #88be96)']],
+      ['Plugins', ['插件', 'light-dark(#b46e39, #e2a474)']],
+      ['Rules', ['规则', 'light-dark(#aa8734, #d7b560)']],
+      ['Tools', ['工具', 'light-dark(#338987, #75bfbb)']],
+      ['Chat Messages', ['聊天消息', 'light-dark(#537cc0, #91b3ed)']]
     ]);
     function category(name) {
       if (categories.has(name)) {
         const [label, color] = categories.get(name);
-        return {label: t(label), color};
+        return {label, color};
       }
       let hash = 0;
       for (const char of name) hash = (Math.imul(hash, 31) + char.codePointAt(0)) >>> 0;
@@ -688,31 +792,25 @@ function mountSidebar(css, version, localize, installPrompts) {
     function paint() {
       const reported = (usage?.tokenGroups ?? []).filter(g => typeof g?.name === 'string' && g.name && Number.isSafeInteger(g.numTokens) && g.numTokens >= 0);
       const answer = counts?.answer?.step === answerStep ? counts?.answer : null;
-      const key = JSON.stringify([root.lang, usage?.estimatedTokensUsed, usage?.maxContextTokens,
+      const key = JSON.stringify([usage?.estimatedTokensUsed, usage?.maxContextTokens,
         counts?.read, counts?.total, counts === undefined, modelName, answerTokens, answer, breakdown.open,
         reported.map(g => [g.name, g.numTokens])]);
       if (key === painted) return;
       painted = key;
-      const name = t('usage.session');
+      const name = '本次会话';
       heading.textContent = name;
       panel.setAttribute('aria-label', name);
       const prefix = usage ? compact.format(usage.estimatedTokensUsed) + ' / ' + compact.format(usage.maxContextTokens) + ' · ' : '';
       const groups = reported.map(group => ({...category(group.name), numTokens: group.numTokens}));
       const accounted = groups.reduce((sum, group) => sum + group.numTokens, 0);
       if (groups.length && accounted < usage.estimatedTokensUsed) {
-        groups.push({label: t('usage.group.uncategorized'), color: 'light-dark(#89909c, #a5afbf)', numTokens: usage.estimatedTokensUsed - accounted});
+        groups.push({label: '未分类', color: 'light-dark(#89909c, #a5afbf)', numTokens: usage.estimatedTokensUsed - accounted});
       }
       groups.sort((a, b) => b.numTokens - a.numTokens);
-      context(t('usage.context'), usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, prefix, groups);
+      context('上下文', usage ? usage.estimatedTokensUsed / usage.maxContextTokens : null, prefix, groups);
       breakdown.hidden = !groups.length;
-      detailsLabel.textContent = t('usage.details');
-      actionLabel.textContent = breakdown.open ? t('usage.collapse') : t('usage.expand');
+      actionLabel.textContent = breakdown.open ? '收起' : '展开';
       if (breakdown.open) {
-        const headers = table.tHead.rows[0].cells;
-        headers[0].textContent = t('usage.category');
-        headers[1].textContent = t('usage.amount');
-        headers[2].textContent = t('usage.share');
-        const locale = root.lang || 'en';
         const body = table.tBodies[0];
         body.replaceChildren();
         for (const group of groups) {
@@ -721,21 +819,21 @@ function mountSidebar(css, version, localize, installPrompts) {
           label.textContent = group.label;
           label.style.setProperty('--agy-category-color', group.color);
           const thousands = group.numTokens / 1000;
-          row.insertCell().textContent = thousands.toLocaleString(locale, {maximumFractionDigits: thousands < 1 ? 3 : 1}) + 'K';
+          row.insertCell().textContent = thousands.toLocaleString(undefined, {maximumFractionDigits: thousands < 1 ? 3 : 1}) + 'K';
           row.insertCell().textContent = usage.estimatedTokensUsed > 0
-            ? (group.numTokens / usage.estimatedTokensUsed).toLocaleString(locale, {style: 'percent', maximumFractionDigits: 1}) : '—';
+            ? (group.numTokens / usage.estimatedTokensUsed).toLocaleString(undefined, {style: 'percent', maximumFractionDigits: 1}) : '—';
         }
       }
-      modelRow(t('usage.model'), modelName || '—');
-      const cacheLabel = t('usage.cacheHitRate');
+      modelRow('模型', modelName || '—');
+      const cacheLabel = '缓存命中率';
       const cachePercent = stats => stats?.total > 0
-        ? (stats.read / stats.total).toLocaleString(root.lang || 'en', {style: 'percent', maximumFractionDigits: 1})
+        ? (stats.read / stats.total).toLocaleString(undefined, {style: 'percent', maximumFractionDigits: 1})
         : '—';
       cache(cacheLabel, cachePercent(counts));
-      answerTitle.textContent = t('usage.lastAnswer');
-      outputRow(t('usage.responseTokens'), answerTokens == null ? '—' : answerTokens.toLocaleString(root.lang || 'en') + ' tok');
-      speedRow(t('usage.generationSpeed'), answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
-      firstTokenRow(t('usage.firstToken'), answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
+      answerTitle.textContent = '上次回答';
+      outputRow('正文用量', answerTokens == null ? '—' : answerTokens.toLocaleString() + ' tok');
+      speedRow('生成速率', answer?.tps == null ? '—' : answer.tps.toFixed(1) + ' TPS');
+      firstTokenRow('首 Token 耗时', answer?.ttft == null ? '—' : answer.ttft.toFixed(2) + ' s');
       answerCache(cacheLabel, cachePercent(answer));
     }
     breakdown.addEventListener('toggle', paint);
@@ -906,13 +1004,12 @@ function mountSidebar(css, version, localize, installPrompts) {
           }
         },
         update(used, total) {
-          const key = [root.lang, used, total].join('/');
+          const key = [used, total].join('/');
           if (last === key) return;
           last = key;
-          const locale = root.lang || 'en';
           const percent = Math.min(100, used / total * 100);
-          const label = percent.toLocaleString(locale, {maximumFractionDigits:1}) + '%';
-          button.setAttribute('aria-label', t('usage.indicator', {percent: label}));
+          const label = percent.toLocaleString(undefined, {maximumFractionDigits:1}) + '%';
+          button.setAttribute('aria-label', `上下文使用情况 · ${label}`);
           arc.style.strokeDashoffset = String(100 - percent);
           arc.style.opacity = used === 0 ? '0' : '1';
         },
@@ -1304,7 +1401,6 @@ function mountSidebar(css, version, localize, installPrompts) {
       foldMotion.removeEventListener('change', clearProjectMotion);
       clearProjectMotion();
       window.navigation?.removeEventListener('currententrychange', syncLocation);
-      navLanguage.disconnect();
       accountMenu?.remove();
       quotaPreferenceObserver.disconnect();
       quotaController?.remove();

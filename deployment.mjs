@@ -1,8 +1,7 @@
 import {windows, appData, listenPipe, samePath} from './platform.mjs';
-import {pluginError} from './i18n.mjs';
 // Installed code and user settings have separate lifetimes.
-import {constants} from 'node:fs';
-import {copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, stat} from 'node:fs/promises';
+import {normalizePreference} from './preferences.mjs';
+import {copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
@@ -17,9 +16,11 @@ export const legacyDir = windows ? join(appData, 'agy-theme-pure') : join(homedi
 export async function migratePreferences(root = installRoot, legacy = legacyDir) {
   await mkdir(root, {recursive: true, mode: 0o700});
   try {
-    await copyFile(join(legacy, 'language.json'), join(root, 'preferences.json'), constants.COPYFILE_EXCL);
+    // Older installs stored all appearance options in this file.
+    const saved = normalizePreference(JSON.parse(await readFile(join(legacy, 'language.json'), 'utf8')));
+    if (saved) await writeFile(join(root, 'preferences.json'), JSON.stringify(saved), {flag: 'wx', mode: 0o600});
   } catch (error) {
-    if (!['ENOENT', 'EEXIST'].includes(error.code)) throw error;
+    if (!(error instanceof SyntaxError) && !['ENOENT', 'EEXIST'].includes(error.code)) throw error;
   }
 }
 
@@ -31,7 +32,7 @@ export async function withInstallLock(operation, root = installRoot) {
     try { release = await listenPipe(root, 'install', socket => socket.destroy()); }
     catch (error) {
       if (error.code !== 'EADDRINUSE') throw error;
-      throw pluginError('update.error.installLocked', undefined, {cause: error});
+      throw new Error('安装目录正被占用或无法写入，请稍后重试。', {cause: error});
     }
     try { return await operation(); } finally { await release(); }
   }
@@ -39,7 +40,7 @@ export async function withInstallLock(operation, root = installRoot) {
   try {
     await runFile('/usr/bin/shlock', ['-p', String(process.pid), '-f', path]);
   } catch (error) {
-    throw pluginError('update.error.installLocked', undefined, {cause: error});
+    throw new Error('安装目录正被占用或无法写入，请稍后重试。', {cause: error});
   }
   try { return await operation(); }
   finally { await rm(path, {force: true}); }
@@ -62,10 +63,10 @@ export async function stageAndReplace(root, version, populate) {
     await mkdir(next);
     await populate(next, stage);
     const pkg = JSON.parse(await readFile(join(next, 'package.json'), 'utf8'));
-    if (pkg.name !== 'agy-theme-pure' || pkg.version !== version) throw pluginError('update.error.versionMismatch');
-    if (Array.isArray(pkg.os) && !pkg.os.includes(process.platform)) throw pluginError('update.error.unsupportedPlatform');
-    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'spinners.mjs', 'settings.js', 'language.js', 'i18n.mjs', 'en.json', 'zh-CN.json', 'zh-TW.json', 'ja.json', 'ko.json', 'node_modules/ws/package.json']) {
-      if (!(await stat(join(next, name))).isFile()) throw pluginError('update.error.missingFile', {name});
+    if (pkg.name !== 'agy-theme-pure' || pkg.version !== version) throw new Error('更新包名称或版本不匹配');
+    if (Array.isArray(pkg.os) && !pkg.os.includes(process.platform)) throw new Error('此发布包不支持当前操作系统。');
+    for (const name of ['install.mjs', 'theme.mjs', 'sidebar.js', 'sidebar.css', 'planning-orb.png', 'spinners.mjs', 'settings.js', 'prompts.js', 'prompt-store.mjs', 'preferences.mjs', 'palettes.json', 'node_modules/ws/package.json']) {
+      if (!(await stat(join(next, name))).isFile()) throw new Error(`缺少运行文件：${name}`);
     }
     // Load the runtime imports and verify the entry point before replacing anything.
     await runFile(process.execPath, [join(next, 'theme.mjs'), '--help'], {cwd: next, timeout: 8000});

@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatMessage, locales, readCatalog} from '../i18n.mjs';
-
-import { normalizePreference, systemDefaultLocale } from '../preferences.mjs';
+import {readFile} from 'node:fs/promises';
+import {normalizePreference} from '../preferences.mjs';
 import palettes from '../palettes.json' with {type: 'json'};
 import { spinnerIds, spinnerOptions, spinners, spinnerStyles } from '../spinners.mjs';
-import { patchWorkbenchScript, themeWorkbenchScript } from '../workbench-resource.mjs';
+import { patchWorkbenchScript, themeWorkbenchResource, themeWorkbenchScript } from '../workbench-resource.mjs';
 import { escapeXml, isSupportedNodeVersion, renderLaunchAgentPlist } from '../install.mjs';
 import { isWorkbenchPage, samePath } from '../platform.mjs';
 
@@ -43,28 +42,17 @@ test('2.40 workbench routes keep the same target when switching away from chat',
   }
 });
 
-test('first launch uses only the first macOS language, with English as the fallback', () => {
-  for (const language of ['zh', 'zh-Hans-CN', 'zh-Hans-TW', 'zh-CN', 'yue-Hans']) {
-    assert.equal(systemDefaultLocale(`(\n  "${language}",\n  "en-US"\n)`), 'zh-CN');
-  }
-  for (const language of ['zh-Hant', 'zh-Hant-CN', 'zh_HK', 'zh-TW', 'zh-MO', 'yue-Hant-HK', 'cmn-Hant-TW']) {
-    assert.equal(systemDefaultLocale(`("${language}", "en-US")`), 'zh-TW');
-  }
-  for (const [language, locale] of [['ja', 'ja'], ['ja-JP', 'ja'], ['ko_KR', 'ko'], ['ko', 'ko']]) {
-    assert.equal(systemDefaultLocale(`("${language}", en)`), locale);
-    assert.equal(normalizePreference({locale, time: 9}).locale, locale);
-  }
-  for (const languages of ['(en, "zh-Hans")', '("fr-CA", "zh-Hant")', '()', '', null]) {
-    assert.equal(systemDefaultLocale(languages), 'en');
-  }
+test('preferences require no language and ignore retired options from older installs', () => {
+  assert.deepEqual(normalizePreference({time: 9}), {
+    enabled: true, palette: 'classic', spinner: 'orb', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, quotaStyle: 'ticks', audioVisualizer: false, autoCheckUpdates: true, time: 9
+  });
+  const existing = {enabled: false, palette: 'sage', spinner: 'helix', time: 9};
+  assert.deepEqual(normalizePreference({...existing, locale: 'ja', translationEnabled: false}), normalizePreference(existing));
+  assert.equal(normalizePreference({...existing, enabled: 'false'}), null);
 });
 
-test('legacy preferences keep the language and use the current appearance defaults', () => {
-  assert.deepEqual(normalizePreference({locale: 'en', time: 9}), {
-    locale: 'en', enabled: true, palette: 'classic', spinner: 'orb', smoothing: true, composerGlow: true, showContextUsage: true, showGeminiQuota: true, quotaStyle: 'ticks', audioVisualizer: false, autoCheckUpdates: true, time: 9
-  });
-  assert.equal(normalizePreference({locale: 'zh-TW', time: 9}).locale, 'zh-TW');
-  const classic = {locale: 'zh-CN', enabled: true, palette: 'classic', spinner: 'orb', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
+test('appearance defaults and switches are validated', () => {
+  const classic = {enabled: true, palette: 'classic', spinner: 'orb', smoothing: false, composerGlow: false, audioVisualizer: false, autoCheckUpdates: true, time: 10};
   assert.deepEqual(normalizePreference(classic), {...classic, showContextUsage: true, showGeminiQuota: true, quotaStyle: 'ticks'});
   assert.deepEqual(normalizePreference({...classic, showContextUsage: false}), {...classic, showContextUsage: false, showGeminiQuota: true, quotaStyle: 'ticks'});
   assert.deepEqual(normalizePreference({...classic, showGeminiQuota: false}), {...classic, showContextUsage: true, showGeminiQuota: false, quotaStyle: 'ticks'});
@@ -82,7 +70,7 @@ test('legacy preferences keep the language and use the current appearance defaul
 });
 
 test('quota progress defaults to ticks and preserves the selected style when hidden', () => {
-  const pref = {locale: 'zh-CN', time: 1};
+  const pref = {time: 1};
   assert.equal(normalizePreference(pref).quotaStyle, 'ticks');
   const hidden = normalizePreference({...pref, showGeminiQuota: false, quotaStyle: 'line'});
   assert.equal(normalizePreference({...hidden, showGeminiQuota: true}).quotaStyle, 'line');
@@ -99,7 +87,7 @@ test('spinner catalog includes the default orb and all 18 unicode-animations sty
   const options = spinnerOptions();
   for (const id of spinnerIds) {
     assert.ok(options[id]?.label);
-    for (const locale of locales) assert.equal(typeof options[id].label[locale], 'string');
+    assert.equal(typeof options[id].label, 'string');
     if (id === 'orb') continue;
     const spec = spinners[id];
     assert.equal(spec.type, 'unicode');
@@ -112,51 +100,26 @@ test('spinner catalog includes the default orb and all 18 unicode-animations sty
   }
 });
 
-test('language selection is independent of appearance and migrates the previous translation switch', () => {
-  for (const enabled of [true, false]) for (const locale of ['en', 'zh-CN', 'ja']) {
-    const pref = normalizePreference({enabled, locale, time:12, palette:'sage'});
-    assert.equal(pref.enabled, enabled);
-    assert.equal(pref.locale, locale);
-    assert.deepEqual(normalizePreference({...pref, translationEnabled:true}), pref);
-    assert.deepEqual(normalizePreference({...pref, translationEnabled:false}), {...pref, locale:'en'});
-    assert.equal(Object.hasOwn(pref, 'translationEnabled'), false);
-  }
-  for (const key of ['enabled', 'translationEnabled'])
-    assert.equal(normalizePreference({locale:'en', time:1, [key]:'false'}), null);
+test('renderer migrates appearance settings and leaves the native language untouched', async () => {
+  const source = await readFile(new URL('../settings.js', import.meta.url), 'utf8');
+  const root = {lang: 'ja', dataset: {}, toggleAttribute() {}, removeAttribute() {}};
+  const window = {addEventListener() {}, removeEventListener() {}};
+  const document = {documentElement: root, body: {}, querySelector: () => null};
+  const store = new Map([['agy-pure:display-language', JSON.stringify({locale: 'en', time: 8, palette: 'sage'})]]);
+  const storage = {getItem: key => store.get(key), setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key)};
+  const mount = new Function('window', 'document', 'localStorage', 'MutationObserver', 'cancelAnimationFrame',
+    source + '\nreturn mountWorkbench;')(window, document, storage, class { observe() {} disconnect() {} }, () => {});
+  mount(normalizePreference({time: 0}), 'test', normalizePreference, palettes, spinnerOptions(), '1.0.0');
+  assert.equal(root.dataset.agyPalette, 'sage');
+  assert.equal(store.has('agy-pure:display-language'), false);
+  assert.deepEqual(JSON.parse(store.get('agy-pure:preferences')), normalizePreference({time: 8, palette: 'sage'}));
+  assert.equal(root.lang, 'ja');
+  window.__agyPureSettings.sync({enabled: false, time: 9});
+  window.__agyPureSettings.remove();
+  assert.equal(root.lang, 'ja');
 });
 
-test('each locale has the same English host sources, plugin IDs and placeholders', async () => {
-  const base = await readCatalog('en');
-  const parameters = value => [...new Set(value.match(/\{[a-zA-Z]\w*\}/g))].sort();
-  function compare(reference, translated, scope, path) {
-    assert.deepEqual(Object.keys(translated).sort(), Object.keys(reference).sort(), path);
-    for (const [key, source] of Object.entries(reference)) {
-      const target = translated[key];
-      if (typeof source === 'object') {
-        compare(source, target, scope, path + '.' + key);
-      } else {
-        if (scope === 'host') assert.equal(key, source);
-        else assert.match(key, /^[a-z]\w*(?:\.[a-z]\w*)+$/);
-        assert.equal(typeof target, 'string', path + '.' + key);
-        assert.deepEqual(parameters(target), parameters(source), path + '.' + key);
-      }
-    }
-  }
-  for (const locale of locales) {
-    const catalog = await readCatalog(locale);
-    for (const scope of ['host', 'plugin']) compare(base[scope], catalog[scope], scope, locale + '.' + scope);
-  }
-  const chinese = await readCatalog('zh-CN'), japanese = await readCatalog('ja');
-  assert.equal(chinese.host.ui['New Chat'], chinese.host.ui['New Conversation']);
-  assert.notEqual(japanese.host.ui['New Chat'], japanese.host.ui['New Conversation']);
-});
-
-test('message interpolation preserves literal names and only substitutes supplied parameters', () => {
-  assert.equal(formatMessage('{name} {count} {name} {missing}', {name: '我的项目 {count} $&', count: 3}),
-    '我的项目 {count} $& 3 我的项目 {count} $& {missing}');
-});
-
-test('patchWorkbenchScript patches dark preset and native menu serializer once', () => {
+test('patchWorkbenchScript changes the dark preset without altering native menu labels', () => {
   const sample = [
     'const dlc={background:"#070708",foreground:"#FFFFFF",primary:"#2F71E3"};',
     'n=elc[k].includes(j0[k]??"")?Ilc(b,k):b??{};$lc(h,a,p,n);',
@@ -165,28 +128,22 @@ test('patchWorkbenchScript patches dark preset and native menu serializer once',
 
   const result = patchWorkbenchScript(sample);
   assert.equal(result.darkPresetPatched, true);
-  assert.equal(result.menuPatched, true);
   assert.match(result.body, /get background\(\)/);
-  assert.match(result.body, /__agyPureLanguage\?\.menuLabel\(d\.id,d\.label\)\?\?d\.label/);
+  assert.ok(result.body.endsWith(sample.slice(sample.indexOf('function ogb'))));
   const original = sample + '\nalign:"end",offset:6,"data-testid":"permissions-menu"';
   const disabled = patchWorkbenchScript(original, 'classic', palettes, false);
   assert.equal(disabled.darkPresetPatched, false);
-  assert.equal(disabled.body, original.replace('label:d.label,', 'label:globalThis.__agyPureLanguage?.menuLabel(d.id,d.label)??d.label,'));
+  assert.equal(disabled.body, original);
   assert.equal(themeWorkbenchScript(sample), result.body);
 });
 
-test('patchWorkbenchScript leaves unmatched or duplicated fragments untouched', () => {
-  const unmatched = 'console.log("other version");';
-  const res1 = patchWorkbenchScript(unmatched);
-  assert.equal(res1.darkPresetPatched, false);
-  assert.equal(res1.menuPatched, false);
-  assert.equal(res1.body, unmatched);
-
-  const dupSerializer =
-    'function ogb(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,';
-  const res2 = patchWorkbenchScript(dupSerializer + dupSerializer);
-  assert.equal(res2.menuPatched, false);
-  assert.equal(res2.body, dupSerializer + dupSerializer);
+test('disabled themes pass through the original workbench response without reading it', async () => {
+  const commands = [];
+  const url = 'http://127.0.0.1/main.js';
+  await themeWorkbenchResource(async method => commands.push(method),
+    {requestId: '1', request: {url, method: 'GET'}, responseStatusCode: 200},
+    url, assert.fail, 'classic', palettes, false);
+  assert.deepEqual(commands, ['Fetch.continueRequest']);
 });
 
 test('isSupportedNodeVersion enforces Node >= 20.19', () => {
@@ -200,7 +157,6 @@ test('isSupportedNodeVersion enforces Node >= 20.19', () => {
 test('Windows supports the bundled SQLite reader from Node 22.13', () => {
   assert.equal(isSupportedNodeVersion('22.12.0', 'win32'), false);
   assert.equal(isSupportedNodeVersion('22.13.0', 'win32'), true);
-  assert.equal(systemDefaultLocale('zh-Hant-HK'), 'zh-TW');
 });
 
 test('samePath compares Windows paths case-insensitively and preserves case on macOS', () => {
@@ -255,9 +211,9 @@ test('2.36.0 keeps the light and dark pickers and applied backgrounds in sync', 
   for (const [runtime, mode, expected] of [
     [{}, 'dark', '#181818'],
     [{}, 'light', '#ffffff'],
-    [{__agyPureLanguage: {paletteCanvas: palettes.claude.colors.canvas}}, 'light', '#f9f9f7'],
-    [{__agyPureLanguage: {paletteCanvas: palettes.sage.colors.canvas}}, 'light', '#f3f8f1'],
-    [{__agyPureLanguage: {paletteCanvas: palettes.sage.colors.canvas}}, 'dark', '#142019']
+    [{__agyPureSettings: {paletteCanvas: palettes.claude.colors.canvas}}, 'light', '#f9f9f7'],
+    [{__agyPureSettings: {paletteCanvas: palettes.sage.colors.canvas}}, 'light', '#f3f8f1'],
+    [{__agyPureSettings: {paletteCanvas: palettes.sage.colors.canvas}}, 'dark', '#142019']
   ]) {
     let applied;
     const picker = classicRender(runtime, {[mode]: ['default']}, {[mode]: 'default'}, mode, {},
@@ -293,20 +249,6 @@ test('2.40.0 applies default backgrounds only through the verified preset helper
   }
   for (const unknown of [source.replace(helper, ''), source.replace('function B_', 'function C_'), source + apply, source + helper]) {
     assert.equal(patchWorkbenchScript(unknown).body, unknown);
-  }
-});
-
-test('2.36.0 native menu keeps action IDs and falls back to the original label', () => {
-  const src = 'function Yjb(a,b,c="cmi"){return a.map((d,f)=>{f=d.id||`${c}-${f}`;d.onClick&&b.set(f,d.onClick);var g={id:f,label:d.label,type:d.type};return g})}';
-  const patched = patchWorkbenchScript(src);
-  assert.equal(patched.menuPatched, true);
-  const makeMenu = new Function('globalThis', patched.body + ';return Yjb;');
-  const item = {label:'Copy Project Name', onClick() {}};
-  for (const [runtime, label] of [[{}, item.label], [{__agyPureLanguage:{menuLabel:()=>'复制项目名称'}}, '复制项目名称']]) {
-    const handlers = new Map();
-    const [entry] = makeMenu(runtime)([item], handlers);
-    assert.equal(entry.label, label);
-    assert.equal(handlers.get(entry.id), item.onClick);
   }
 });
 

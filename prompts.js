@@ -1,5 +1,5 @@
 // Mounted in the workbench. The library belongs to the local loader, not to a conversation.
-function installPrompts(t) {
+function installPrompts() {
   const boxSelector = '[data-testid="agent-input-box"]';
   const editorSelector = '[contenteditable="true"][data-lexical-editor="true"]';
   const modeSelector = boxSelector + ' [data-testid="permissions-selector-trigger"]';
@@ -12,6 +12,7 @@ function installPrompts(t) {
   panel.popover = 'auto';
   panel.tabIndex = -1;
   panel.setAttribute('role', 'dialog');
+  panel.ariaLabel = '常用提示词';
   document.body.append(panel);
 
   const icons = {
@@ -24,37 +25,29 @@ function installPrompts(t) {
     b.type = 'button';
     if (icon) {
       b.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">' + icons[icon] + '</svg>';
-      b.dataset.promptIcon = label;
-    } else b.dataset.promptText = label;
+      b.dataset.promptIcon = icon;
+      b.title = b.ariaLabel = label;
+    } else b.textContent = label;
     b.addEventListener('click', click);
     return b;
   }
-  function translate(el) {
-    if (el.dataset.promptIcon) el.title = el.ariaLabel = t('prompts.' + el.dataset.promptIcon);
-    if (el.dataset.promptText) el.textContent = t('prompts.' + el.dataset.promptText);
-  }
-  function localize() {
-    panel.ariaLabel = t('prompts.title');
-    for (const b of buttons.values()) translate(b);
-    panel.querySelectorAll('[data-prompt-text],[data-prompt-icon]').forEach(translate);
-  }
   function header(label) {
     const heading = document.createElement('strong');
-    heading.dataset.promptText = label;
+    heading.textContent = label;
     const bar = document.createElement('header');
     bar.append(heading);
     panel.replaceChildren(bar);
     return bar;
   }
-  function notice(label) {
+  function notice(label, error = false) {
     let el = panel.querySelector('[role=status]');
     if (!el) {
       el = document.createElement('p');
       el.setAttribute('role', 'status');
       panel.append(el);
     }
-    el.dataset.promptText = label;
-    translate(el);
+    el.toggleAttribute('data-prompt-error', error);
+    el.textContent = label;
   }
   let positionFrame = 0;
   let viewportBound = false;
@@ -134,8 +127,8 @@ function installPrompts(t) {
     }, {tag: 'history-push', discrete: true});
   }
   function list() {
-    const bar = header('title');
-    bar.append(button('add', () => edit()));
+    const bar = header(panel.ariaLabel);
+    bar.append(button('添加提示词', () => edit()));
     const rows = document.createElement('div');
     rows.className = 'agy-prompt-list';
     panel.append(rows);
@@ -176,11 +169,10 @@ function installPrompts(t) {
       entry.addEventListener('focus', () => { if (panel.hasAttribute('data-keyboard')) preview(entry); });
       entry.addEventListener('blur', hideTip);
       entry.addEventListener('click', () => insert(item.text));
-      row.append(entry, button('edit', () => edit(item), 'edit'), button('delete', () => confirmDelete(item), 'delete'));
+      row.append(entry, button('编辑提示词', () => edit(item), 'edit'), button('删除', () => confirmDelete(item), 'delete'));
       rows.append(row);
     }
-    if (!items.length) notice('empty');
-    localize();
+    if (!items.length) notice('还没有保存的提示词。');
   }
   function focusList() {
     const target = panel.hasAttribute('data-keyboard')
@@ -190,33 +182,31 @@ function installPrompts(t) {
   function formActions(primary, commit) {
     const footer = document.createElement('footer');
     const save = button(primary, commit);
-    footer.append(button('cancel', () => { list(); focusList(); }), save);
+    footer.append(button('取消', () => { list(); focusList(); }), save);
     panel.append(footer);
     return save;
   }
   function edit(item) {
-    const bar = header(item ? 'edit' : 'add');
+    const bar = header(item ? '编辑提示词' : '添加提示词');
     bar.firstChild.id = 'agy-prompt-editor-label';
     const field = document.createElement('textarea');
     field.className = 'no-focus-ring';
     field.setAttribute('aria-labelledby', bar.firstChild.id);
     field.value = item?.text ?? '';
     panel.append(field);
-    const save = formActions('save', () => request(item ? 'edit' : 'add', item, field.value));
+    const save = formActions('保存', () => request(item ? 'edit' : 'add', item, field.value));
     function validate() { save.disabled = !field.value.trim(); }
     field.addEventListener('input', validate);
     validate();
-    localize();
     field.focus();
   }
   function confirmDelete(item) {
-    header('confirmDelete');
+    header('删除这条提示词？');
     const preview = document.createElement('p');
     preview.className = 'agy-prompt-preview';
     preview.textContent = item.text;
     panel.append(preview);
-    formActions('delete', () => request('delete', item));
-    localize();
+    formActions('删除', () => request('delete', item));
     panel.querySelector('footer button').focus();
   }
   function request(action, item, text) {
@@ -247,7 +237,9 @@ function installPrompts(t) {
     if (pending.field) pending.field.readOnly = false;
     pending = null;
     if (result.error) {
-      if (active && sameView) notice(result.error === 'disconnected' ? 'disconnected' : 'error');
+      if (active && sameView) notice(result.error === 'disconnected'
+        ? '主题加载器未响应，请确认它正在运行后重试。'
+        : '提示词读取或保存失败，请重新打开列表后重试。', true);
       if (!reading && result.error !== 'disconnected') refreshItems();
       return;
     }
@@ -255,7 +247,7 @@ function installPrompts(t) {
       items.some((item, i) => item.id !== result.items[i].id || item.text !== result.items[i].text);
     items = result.items;
     const rows = panel.querySelector('.agy-prompt-list');
-    const staleList = rows && (changed || panel.querySelector('[data-prompt-text="disconnected"], [data-prompt-text="error"]'));
+    const staleList = rows && (changed || panel.querySelector('[data-prompt-error]'));
     // Refresh a visible list, but never replace an open editor with a background read.
     if ((!reading && sameView) || staleList || !panel.querySelector('header')) {
       const wasEmpty = !rows;
@@ -284,7 +276,7 @@ function installPrompts(t) {
   });
   panel.addEventListener('pointerdown', () => panel.removeAttribute('data-keyboard'));
   function attach(mode) {
-    const bulb = button('title', event => {
+    const bulb = button(panel.ariaLabel, event => {
       if (active?.bulb === bulb) { close(); return; }
       close();
       const editor = mode.closest(boxSelector)?.querySelector(editorSelector);
@@ -293,7 +285,7 @@ function installPrompts(t) {
       active = {bulb, editor, caret: carets.get(editor)};
       bulb.setAttribute('aria-expanded', 'true');
       panel.toggleAttribute('data-keyboard', event.detail === 0);
-      if (items && (!panel.querySelector('.agy-prompt-list') || panel.querySelector('[data-prompt-text="error"]'))) list();
+      if (items && (!panel.querySelector('.agy-prompt-list') || panel.querySelector('[data-prompt-error]'))) list();
       panel.showPopover({source: bulb});
       position();
       bindViewport();
@@ -308,7 +300,6 @@ function installPrompts(t) {
     // Native light-dismiss treats the invoker as part of the open popover.
     bulb.popoverTargetElement = panel;
     bulb.addEventListener('click', e => e.preventDefault());
-    translate(bulb);
     mode.before(bulb);
     return bulb;
   }
@@ -324,8 +315,6 @@ function installPrompts(t) {
   const onNavigate = () => { close(); refresh(); };
   refresh();
   const timer = setInterval(refresh, 1500);
-  const language = new MutationObserver(localize);
-  language.observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
   window.addEventListener('agy-prompt-result', onResult);
   window.addEventListener('focus', refreshItems);
   document.addEventListener('visibilitychange', refresh);
@@ -337,7 +326,6 @@ function installPrompts(t) {
     unbindViewport();
     clearTimeout(timeout);
     clearInterval(timer);
-    language.disconnect();
     window.removeEventListener('agy-prompt-result', onResult);
     window.removeEventListener('focus', refreshItems);
     document.removeEventListener('visibilitychange', refresh);
