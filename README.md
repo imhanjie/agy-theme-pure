@@ -32,9 +32,9 @@
 
 ## 安装
 
-安装前，请先**正常退出 Antigravity**。
+使用源码安装前，请先**正常退出 Antigravity**。
 
-> 从 v0.5.18 升级时，旧版更新器会检查已移除的词典文件。请使用新版源码按下方步骤覆盖安装一次，无需卸载，原有配色和其他主题偏好会保留。
+> 已安装 v0.5.18 的用户可在「设置 → Pure 主题设置 → 当前版本」中直接检查并安装更新，原有配色和其他主题偏好会保留。
 
 ### macOS
 
@@ -149,6 +149,8 @@ node "$env:USERPROFILE\.gemini\antigravity\agy-theme-pure\app\install.mjs" unins
 - **Windows**：`node install.mjs agent`
 
 > **扩展与发布**：新增配色编辑 [palettes.json](./palettes.json)（颜色数组按 `[浅色, 深色]` 排列）。发版时同步 `package.json` 与锁文件版本并推送 `vX.Y.Z` 标签即可触发自动构建发布。
+
+> 为兼容 v0.5.18 更新器的文件检查，GitHub Release 的 `.tgz` 安装包额外包含 7 个空文件。源码和普通 `npm pack` 产物均不包含它们。从 v0.6.0 起，更新器不再要求这些文件。停止支持从旧版直接升级时，删除[发布流程](.github/workflows/release.yml)中的 `Include empty files required by the v0.5.18 updater` 步骤即可。
 
 ## 致谢
 

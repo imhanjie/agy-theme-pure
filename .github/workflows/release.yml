@@ -17,14 +17,30 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Package and publish the tagged version
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Package the tagged version
         run: |
           version=$(node -p "require('./package.json').version")
           test "$GITHUB_REF_NAME" = "v$version"
           node audio-meter.mjs --build
           npm pack --ignore-scripts
+      # Remove this step once direct upgrades from pre-0.6.0 installations are no longer needed.
+      - name: Include empty files required by the v0.5.18 updater
+        run: |
+          stage=$(mktemp -d)
+          archive="agy-theme-pure-${GITHUB_REF_NAME#v}.tgz"
+          gzip -dc "$archive" > "$stage/release.tar"
+          (
+            cd "$stage"
+            mkdir package
+            touch package/{language.js,i18n.mjs,en.json,zh-CN.json,zh-TW.json,ja.json,ko.json}
+            COPYFILE_DISABLE=1 tar -rf release.tar package/*
+          )
+          gzip -cn "$stage/release.tar" > "$archive"
+      - name: Publish the tagged version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = "tag" ]; then
             title=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME")
